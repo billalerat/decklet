@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-discord-portal"
+description = "Enables the open_discord_portal command without any pre-configured scope."
+commands.allow = ["open_discord_portal"]
+
+[[permission]]
+identifier = "deny-open-discord-portal"
+description = "Denies the open_discord_portal command without any pre-configured scope."
+commands.deny = ["open_discord_portal"]

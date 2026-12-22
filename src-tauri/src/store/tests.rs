@@ -1,0 +1,215 @@
+use std::fs;
+
+use serde_json::json;
+use tempfile::TempDir;
+
+use super::*;
+use crate::{actions::builtin::*, model::KeyPatch};
+
+fn open(folder: &TempDir) -> DeckStore {
+    DeckStore::load(ConfigFiles::open(folder.path().into()).unwrap()).unwrap()
+}
+
+fn new_store() -> (TempDir, DeckStore) {
+    let folder = tempfile::tempdir().unwrap();
+    let store = open(&folder);
+    (folder, store)
+}
+
+fn at(column: u8, row: u8) -> Position {
+    Position { column, row }
+}
+
+impl DeckStore {
+    fn assign(&mut self, position: Position, action: &str) {
+        let page_id = self.active_page_id();
+        self.dispatch(Command::KeyAssign { page_id, position, action_id: action.into() }).unwrap();
+    }
+
+    fn shift(&mut self, from: Position, to: Position) {
+        let page_id = self.active_page_id();
+        self.dispatch(Command::KeyMove { page_id, from, to }).unwrap();
+    }
+
+    fn key_at(&self, position: Position) -> Option<&Key> {
+        self.find_key(self.active_page_id(), position)
+    }
+}
+
+#[test]
+fn starts_with_a_5x3_profile() {
+    let (_folder, store) = new_store();
+    assert_eq!(store.active_profile().grid, Grid { columns: 5, rows: 3 });
+    assert_eq!(store.active_profile().pages.len(), 1);
+}
+
+#[test]
+fn moves_and_swaps_keys() {
+    let (_folder, mut store) = new_store();
+    store.assign(at(0, 0), RUN);
+    store.assign(at(1, 0), OPEN_URL);
+    let id = store.key_at(at(0, 0)).unwrap().id;
+    store.shift(at(0, 0), at(1, 0));
+    assert_eq!(store.key_at(at(1, 0)).unwrap().id, id);
+    assert_eq!(store.key_at(at(0, 0)).unwrap().action_id, OPEN_URL);
+    store.shift(at(1, 0), at(1, 0));
+    store.shift(at(1, 0), at(4, 2));
+    assert!(store.key_at(at(1, 0)).is_none());
+    assert_eq!(store.key_at(at(4, 2)).unwrap().id, id);
+}
+
+#[test]
+fn a_refused_command_changes_nothing() {
+    let (_folder, mut store) = new_store();
+    store.assign(at(4, 2), RUN);
+    let page_id = store.active_page_id();
+    store.dispatch(Command::GridResize { columns: Some(4), rows: Some(2) }).unwrap();
+    let before = store.state();
+    let refused = [
+        Command::KeyAssign { page_id, position: at(4, 2), action_id: RUN.into() },
+        Command::KeyAssign { page_id, position: at(0, 0), action_id: "nope".into() },
+        Command::KeyMove { page_id, from: at(4, 2), to: at(4, 1) },
+        Command::GridResize { columns: Some(0), rows: Some(2) },
+        Command::PageDelete { page_id },
+        Command::ProfileDelete { profile_id: before.profile.id },
+        Command::ProfileCreate { name: "  ".into() },
+        Command::KeyUpdate {
+            page_id,
+            position: at(4, 2),
+            patch: KeyPatch { title: Some("x".into()), background: Some("red".into()), ..KeyPatch::default() },
+        },
+    ];
+    for command in refused {
+        assert!(store.dispatch(command.clone()).is_err(), "{command:?}");
+        assert_eq!(store.state(), before, "{command:?}");
+    }
+    assert!(store.key_at(at(4, 2)).is_some(), "keys outside a smaller grid are kept");
+}
+
+#[test]
+fn replacing_an_action_keeps_the_look_but_not_the_settings() {
+    let (_folder, mut store) = new_store();
+    store.assign(at(0, 0), RUN);
+    let patch = KeyPatch {
+        title: Some("OBS".into()),
+        settings: json!({ "mode": "command", "command": "obs" }).as_object().cloned(),
+        ..KeyPatch::default()
+    };
+    store.dispatch(Command::KeyUpdate { page_id: store.active_page_id(), position: at(0, 0), patch }).unwrap();
+    store.assign(at(0, 0), OPEN_URL);
+    let key = store.key_at(at(0, 0)).unwrap();
+    assert_eq!((key.title.as_str(), key.background.as_str()), ("OBS", "#14532d"));
+    assert_eq!(key.settings, actions::default_settings(OPEN_URL));
+}
+
+#[test]
+fn folders_live_and_die_with_their_key() {
+    let (_folder, mut store) = new_store();
+    let root = store.active_page_id();
+    store.assign(at(0, 0), FOLDER);
+    let folder = folder_page(store.key_at(at(0, 0)).unwrap()).unwrap();
+
+    store.dispatch(Command::PageActivate { page_id: folder }).unwrap();
+    assert_eq!(store.key_at(at(0, 0)).unwrap().action_id, BACK);
+    assert!(store.dispatch(Command::PageDelete { page_id: folder }).is_err());
+    store.assign(at(1, 0), FOLDER);
+    let nested = folder_page(store.key_at(at(1, 0)).unwrap()).unwrap();
+    store.dispatch(Command::PageActivate { page_id: nested }).unwrap();
+
+    store.dispatch(Command::KeyDelete { page_id: root, position: at(0, 0) }).unwrap();
+    assert_eq!(store.active_profile().pages.len(), 1);
+    assert_eq!(store.active_page_id(), root);
+}
+
+#[test]
+fn folder_keys_from_version_0_1_get_a_page() {
+    let (folder, mut store) = new_store();
+    store.assign(at(2, 1), FOLDER);
+    store.flush().unwrap();
+    // Version 0.1: no `parentId`, no settings, no page behind the key.
+    let path = folder.path().join("profiles").join(format!("{}.json", store.active_profile().id));
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    saved["pages"].as_array_mut().unwrap().truncate(1);
+    saved["pages"][0].as_object_mut().unwrap().remove("parentId");
+    saved["pages"][0]["keys"]["2,1"]["settings"] = json!({});
+    fs::write(&path, saved.to_string()).unwrap();
+
+    let store = open(&folder);
+    let target = folder_page(store.key_at(at(2, 1)).unwrap()).unwrap();
+    assert_eq!(store.active_profile().page(target).unwrap().parent_id, Some(store.active_page_id()));
+    assert_eq!(store.active_profile().root_pages().count(), 1);
+}
+
+#[test]
+fn quick_grid_changes_add_up() {
+    let (_folder, mut store) = new_store();
+    store.dispatch(Command::GridResize { columns: Some(8), rows: None }).unwrap();
+    store.dispatch(Command::GridResize { columns: None, rows: Some(4) }).unwrap();
+    assert_eq!(store.active_profile().grid, Grid { columns: 8, rows: 4 });
+}
+
+#[test]
+fn deleting_the_shown_page_shows_its_neighbour() {
+    let (_folder, mut store) = new_store();
+    let first = store.active_page_id();
+    store.dispatch(Command::PageCreate).unwrap();
+    assert_ne!(store.active_page_id(), first);
+    store.dispatch(Command::PageDelete { page_id: store.active_page_id() }).unwrap();
+    assert_eq!(store.active_page_id(), first);
+}
+
+#[test]
+fn restores_everything_after_a_restart() {
+    let (folder, mut store) = new_store();
+    store.assign(at(2, 1), FOLDER);
+    store.dispatch(Command::ProfileCreate { name: "Jeux".into() }).unwrap();
+    store.dispatch(Command::GridResize { columns: Some(8), rows: Some(4) }).unwrap();
+    store.dispatch(Command::PageCreate).unwrap();
+    store.flush().unwrap();
+    assert_eq!(open(&folder).state(), store.state());
+
+    store.dispatch(Command::ProfileDelete { profile_id: store.active_profile().id }).unwrap();
+    store.flush().unwrap();
+    assert_eq!(fs::read_dir(folder.path().join("profiles")).unwrap().count(), 1);
+    assert_eq!(open(&folder).state(), store.state());
+}
+
+#[test]
+fn sets_a_corrupted_profile_aside() {
+    let (folder, mut store) = new_store();
+    store.flush().unwrap();
+    let profiles = folder.path().join("profiles");
+    fs::write(profiles.join(format!("{}.json", store.active_profile().id)), "{ broken").unwrap();
+    open(&folder).flush().unwrap();
+    let backup = fs::read_dir(&profiles)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.to_string_lossy().contains(".invalid-"));
+    assert_eq!(fs::read_to_string(backup.unwrap()).unwrap(), "{ broken");
+}
+
+#[test]
+fn keeps_changes_while_the_disk_refuses_them() {
+    let (folder, mut store) = new_store();
+    store.flush().unwrap();
+    let (profiles, away) = (folder.path().join("profiles"), folder.path().join("away"));
+    fs::rename(&profiles, &away).unwrap();
+    store.dispatch(Command::GridResize { columns: Some(8), rows: Some(4) }).unwrap();
+    assert!(store.flush().is_err());
+    fs::rename(&away, &profiles).unwrap();
+    store.flush().unwrap();
+    assert_eq!(open(&folder).state(), store.state());
+    assert_eq!(fs::read_dir(&profiles).unwrap().count(), 1, "no temporary file left");
+}
+
+#[test]
+fn accepts_only_real_images() {
+    let (folder, store) = new_store();
+    let path = folder.path().join("fake.png");
+    fs::write(&path, "not an image").unwrap();
+    assert!(store.files().import_image(&path).is_err());
+    fs::write(&path, "<svg xmlns='http://www.w3.org/2000/svg'/>").unwrap();
+    let file = store.files().import_image(&path).unwrap();
+    assert_eq!(store.files().read_image(&file).unwrap().1, "image/svg+xml");
+    assert!(store.files().read_image("../settings.json").is_none());
+}

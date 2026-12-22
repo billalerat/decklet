@@ -1,0 +1,4 @@
+{
+  "Name": "Page HTML", "Version": "1.0", "Author": "Test", "CodePath": "app.html", "SDKVersion": 2,
+  "Actions": [{ "UUID": "com.test.page.hello", "Name": "Bonjour HTML", "States": [{ "FontSize": "12" }] }]
+}

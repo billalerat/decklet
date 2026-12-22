@@ -1,0 +1,511 @@
+mod files;
+
+use std::collections::{HashMap, HashSet};
+
+use anyhow::Result;
+use uuid::Uuid;
+
+pub use files::ConfigFiles;
+
+use crate::{
+    actions::{self, builtin},
+    model::{
+        ActionSettings, Command, DeckState, Grid, Icon, Key, Page, Position, Profile, ProfileSummary, ServerSettings, Settings,
+        clean_name,
+    },
+};
+
+pub const DEFAULT_PORT: u16 = 38417;
+/// Plugin images are drawn for the black screen of a real key.
+const PLUGIN_BACKGROUND: &str = "#000000";
+
+type CommandResult<T = ()> = Result<T, String>;
+
+/// Single source of truth for profiles, pages and keys. Changes stay in memory until `flush`.
+pub struct DeckStore {
+    files: ConfigFiles,
+    profiles: HashMap<Uuid, Profile>,
+    settings: Settings,
+    dirty_profiles: HashSet<Uuid>,
+    deleted_profiles: HashSet<Uuid>,
+    settings_dirty: bool,
+    /// Actions of the installed plugins, accepted by `KeyAssign`.
+    plugin_actions: HashSet<String>,
+    /// Settings shared by all the keys of a plugin, read on first use.
+    plugin_settings: HashMap<String, ActionSettings>,
+    dirty_plugins: HashSet<String>,
+}
+
+impl DeckStore {
+    pub fn load(files: ConfigFiles) -> Result<Self> {
+        let saved = files.read_settings()?;
+        let mut store = Self {
+            settings_dirty: saved.is_none(),
+            settings: saved.unwrap_or_else(default_settings),
+            profiles: HashMap::new(),
+            dirty_profiles: HashSet::new(),
+            deleted_profiles: HashSet::new(),
+            plugin_actions: HashSet::new(),
+            plugin_settings: HashMap::new(),
+            dirty_plugins: HashSet::new(),
+            files,
+        };
+        for mut profile in store.files.read_profiles()? {
+            if repair(&mut profile) {
+                store.dirty_profiles.insert(profile.id);
+            }
+            store.profiles.insert(profile.id, profile);
+        }
+        // Reconcile the order with the files really present (added or removed by hand).
+        let profiles = &store.profiles;
+        store.settings.profile_order.retain(|id| profiles.contains_key(id));
+        for id in store.profiles.keys() {
+            if !store.settings.profile_order.contains(id) {
+                store.settings.profile_order.push(*id);
+            }
+        }
+        if store.profiles.is_empty() {
+            store.add_profile("Par défaut".into());
+        }
+        Ok(store)
+    }
+
+    pub fn files(&self) -> &ConfigFiles {
+        &self.files
+    }
+
+    pub fn state(&self) -> DeckState {
+        let profile = self.active_profile().clone();
+        DeckState {
+            profiles: self
+                .settings
+                .profile_order
+                .iter()
+                .filter_map(|id| self.profiles.get(id))
+                .map(|profile| ProfileSummary { id: profile.id, name: profile.name.clone() })
+                .collect(),
+            active_page_id: self.active_page_id(),
+            profile,
+        }
+    }
+
+    pub fn server(&self) -> &ServerSettings {
+        &self.settings.server
+    }
+
+    pub fn set_lan_enabled(&mut self, enabled: bool) {
+        self.settings.server.lan_enabled = enabled;
+        self.settings_dirty = true;
+    }
+
+    /// Looks a key up in the active profile.
+    pub fn find_key(&self, page_id: Uuid, position: Position) -> Option<&Key> {
+        self.active_profile().page(page_id)?.keys.get(&position)
+    }
+
+    pub fn set_plugin_actions(&mut self, actions: HashSet<String>) {
+        self.plugin_actions = actions;
+    }
+
+    /// Looks a key up by id, in every profile: plugins may answer after the page changed.
+    pub fn key(&self, id: Uuid) -> Option<&Key> {
+        self.profiles.values().flat_map(|profile| &profile.pages).flat_map(|page| page.keys.values()).find(|key| key.id == id)
+    }
+
+    /// Returns false when the key no longer exists.
+    pub fn edit_key(&mut self, id: Uuid, edit: impl FnOnce(&mut Key)) -> bool {
+        for profile in self.profiles.values_mut() {
+            let mut keys = profile.pages.iter_mut().flat_map(|page| page.keys.values_mut());
+            if let Some(key) = keys.find(|key| key.id == id) {
+                edit(key);
+                self.dirty_profiles.insert(profile.id);
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn plugin_settings(&mut self, plugin: &str) -> ActionSettings {
+        if let Some(settings) = self.plugin_settings.get(plugin) {
+            return settings.clone();
+        }
+        let settings = self.files.read_plugin_settings(plugin).unwrap_or_else(|error| {
+            log::error!("settings of {plugin} not read: {error:#}");
+            None
+        });
+        self.plugin_settings.entry(plugin.to_owned()).or_insert(settings.unwrap_or_default()).clone()
+    }
+
+    pub fn set_plugin_settings(&mut self, plugin: &str, settings: ActionSettings) {
+        self.plugin_settings.insert(plugin.to_owned(), settings);
+        self.dirty_plugins.insert(plugin.to_owned());
+    }
+
+    pub fn active_profile(&self) -> &Profile {
+        &self.profiles[&self.active_profile_id()]
+    }
+
+    /// Falls back to the first page when the saved one no longer exists.
+    pub fn active_page_id(&self) -> Uuid {
+        let profile = self.active_profile();
+        self.settings
+            .active_pages
+            .get(&profile.id)
+            .and_then(|id| profile.page(*id))
+            .or_else(|| profile.root_pages().next())
+            .expect("a profile always has a root page")
+            .id
+    }
+
+    /// Writes pending changes. What fails stays marked as pending.
+    pub fn flush(&mut self) -> Result<()> {
+        for id in self.dirty_profiles.iter().copied().collect::<Vec<_>>() {
+            if let Some(profile) = self.profiles.get(&id) {
+                self.files.write_profile(profile)?;
+            }
+            self.dirty_profiles.remove(&id);
+        }
+        if self.settings_dirty {
+            self.files.write_settings(&self.settings)?;
+            self.settings_dirty = false;
+        }
+        for plugin in self.dirty_plugins.iter().cloned().collect::<Vec<_>>() {
+            if let Some(settings) = self.plugin_settings.get(&plugin) {
+                self.files.write_plugin_settings(&plugin, settings)?;
+            }
+            self.dirty_plugins.remove(&plugin);
+        }
+        for id in self.deleted_profiles.iter().copied().collect::<Vec<_>>() {
+            self.files.delete_profile(id)?;
+            self.deleted_profiles.remove(&id);
+        }
+        Ok(())
+    }
+
+    /// Errors are messages for the user. A refused command changes nothing.
+    pub fn dispatch(&mut self, command: Command) -> CommandResult {
+        match command {
+            Command::ProfileCreate { name } => {
+                let name = clean_name(&name)?;
+                self.add_profile(name);
+            }
+            Command::ProfileRename { profile_id, name } => {
+                let name = clean_name(&name)?;
+                self.profiles.get_mut(&profile_id).ok_or("Profil introuvable.")?.name = name;
+                self.dirty_profiles.insert(profile_id);
+            }
+            Command::ProfileDelete { profile_id } => self.delete_profile(profile_id)?,
+            Command::ProfileActivate { profile_id } => {
+                if !self.profiles.contains_key(&profile_id) {
+                    return Err("Profil introuvable.".into());
+                }
+                self.settings.active_profile_id = Some(profile_id);
+                self.settings_dirty = true;
+            }
+            Command::GridResize { columns, rows } => {
+                let current = self.active_profile().grid;
+                let grid = Grid { columns: columns.unwrap_or(current.columns), rows: rows.unwrap_or(current.rows) };
+                if !grid.is_valid() {
+                    return Err("Taille de grille invalide.".into());
+                }
+                // Keys left outside a smaller grid are kept, and come back when it grows again.
+                self.edit_profile().grid = grid;
+            }
+            Command::PageCreate => {
+                let profile = self.edit_profile();
+                let page = Page::new(next_page_name(profile), None);
+                let id = page.id;
+                profile.pages.push(page);
+                self.show_page(id);
+            }
+            Command::PageRename { page_id, name } => {
+                let name = clean_name(&name)?;
+                self.edit_page(page_id)?.name = name;
+            }
+            Command::PageDelete { page_id } => self.delete_page(page_id)?,
+            Command::PageActivate { page_id } => {
+                self.active_profile().page(page_id).ok_or("Page introuvable.")?;
+                self.show_page(page_id);
+            }
+            Command::KeyAssign { page_id, position, action_id } => self.assign_key(page_id, position, action_id)?,
+            Command::KeyMove { page_id, from, to } => {
+                self.require_inside_grid(to)?;
+                let page = self.edit_page(page_id)?;
+                let moved = page.keys.remove(&from).ok_or("Cette case est vide.")?;
+                if let Some(replaced) = page.keys.insert(to, moved) {
+                    page.keys.insert(from, replaced);
+                }
+            }
+            Command::KeyUpdate { page_id, position, patch } => {
+                patch.validate()?;
+                let page = self.edit_page(page_id)?;
+                let key = page.keys.get_mut(&position).ok_or("Cette case est vide.")?;
+                // The page behind a folder key belongs to that key: it is not a free setting.
+                if patch.settings.is_some() && key.action_id == builtin::FOLDER {
+                    return Err("Le contenu d’un dossier ne se change pas ainsi.".into());
+                }
+                if let Some(title) = patch.title {
+                    key.title = title;
+                }
+                if let Some(icon) = patch.icon {
+                    key.icon = icon;
+                }
+                if let Some(background) = patch.background {
+                    key.background = background;
+                }
+                if let Some(settings) = patch.settings {
+                    key.settings = settings;
+                }
+            }
+            Command::KeyDelete { page_id, position } => {
+                if let Some(key) = self.edit_page(page_id)?.keys.remove(&position) {
+                    self.delete_folder_of(&key);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn assign_key(&mut self, page_id: Uuid, position: Position, action_id: String) -> CommandResult {
+        self.require_inside_grid(position)?;
+        let background = default_background(&action_id);
+        if background.is_none() && !self.plugin_actions.contains(&action_id) {
+            return Err("Action inconnue.".into());
+        }
+        let previous = self.edit_page(page_id)?.keys.remove(&position);
+        let mut key = Key {
+            id: Uuid::new_v4(),
+            title: String::new(),
+            icon: Icon::Default,
+            background: background.unwrap_or(PLUGIN_BACKGROUND).into(),
+            settings: actions::default_settings(&action_id),
+            action_id,
+            state: 0,
+            resources: ActionSettings::new(),
+        };
+        if let Some(previous) = previous {
+            // A new action keeps the look of the key, except the default colour of the old one.
+            if default_background(&previous.action_id).unwrap_or(PLUGIN_BACKGROUND) != previous.background {
+                key.background.clone_from(&previous.background);
+            }
+            key.title.clone_from(&previous.title);
+            key.icon.clone_from(&previous.icon);
+            self.delete_folder_of(&previous);
+        }
+        let profile = self.edit_profile();
+        if key.action_id == builtin::FOLDER {
+            create_folder(profile, page_id, &mut key);
+        }
+        let page = profile.page_mut(page_id).ok_or("Page introuvable.")?;
+        page.keys.insert(position, key);
+        Ok(())
+    }
+
+    fn delete_page(&mut self, page_id: Uuid) -> CommandResult {
+        let profile = self.active_profile();
+        let page = profile.page(page_id).ok_or("Page introuvable.")?;
+        if page.parent_id.is_some() {
+            return Err("Supprime plutôt la touche qui ouvre ce dossier.".into());
+        }
+        let roots: Vec<Uuid> = profile.root_pages().map(|page| page.id).collect();
+        if roots.len() == 1 {
+            return Err("Un profil doit garder au moins une page.".into());
+        }
+        let index = roots.iter().position(|id| *id == page_id).unwrap_or(0);
+        let neighbour = if index == 0 { roots[1] } else { roots[index - 1] };
+        self.delete_page_tree(page_id, neighbour);
+        Ok(())
+    }
+
+    fn delete_folder_of(&mut self, key: &Key) {
+        let Some(page_id) = folder_page(key) else { return };
+        let Some(parent) = self.active_profile().page(page_id).and_then(|page| page.parent_id) else { return };
+        self.delete_page_tree(page_id, parent);
+    }
+
+    /// Deletes a page and the folders inside it. Shows `fallback` if one of them was on screen.
+    fn delete_page_tree(&mut self, page_id: Uuid, fallback: Uuid) {
+        let shown = self.active_page_id();
+        let profile = self.edit_profile();
+        let mut doomed = vec![page_id];
+        let mut index = 0;
+        while let Some(parent) = doomed.get(index).copied() {
+            doomed.extend(profile.pages.iter().filter(|page| page.parent_id == Some(parent)).map(|page| page.id));
+            index += 1;
+        }
+        profile.pages.retain(|page| !doomed.contains(&page.id));
+        if doomed.contains(&shown) {
+            self.show_page(fallback);
+        }
+    }
+
+    fn add_profile(&mut self, name: String) {
+        let profile = Profile {
+            version: 1,
+            id: Uuid::new_v4(),
+            name,
+            grid: Grid { columns: 5, rows: 3 },
+            pages: vec![Page::new("Page 1".into(), None)],
+        };
+        self.settings.profile_order.push(profile.id);
+        self.settings.active_profile_id = Some(profile.id);
+        self.settings_dirty = true;
+        self.dirty_profiles.insert(profile.id);
+        self.profiles.insert(profile.id, profile);
+    }
+
+    fn delete_profile(&mut self, id: Uuid) -> CommandResult {
+        if !self.profiles.contains_key(&id) {
+            return Err("Profil introuvable.".into());
+        }
+        if self.profiles.len() == 1 {
+            return Err("Il doit rester au moins un profil.".into());
+        }
+        self.profiles.remove(&id);
+        self.dirty_profiles.remove(&id);
+        self.deleted_profiles.insert(id);
+        self.settings.profile_order.retain(|other| *other != id);
+        self.settings.active_pages.remove(&id);
+        self.settings_dirty = true;
+        Ok(())
+    }
+
+    fn active_profile_id(&self) -> Uuid {
+        self.settings
+            .active_profile_id
+            .filter(|id| self.profiles.contains_key(id))
+            .or_else(|| self.settings.profile_order.first().copied())
+            .expect("there is always at least one profile")
+    }
+
+    fn edit_profile(&mut self) -> &mut Profile {
+        let id = self.active_profile_id();
+        self.dirty_profiles.insert(id);
+        self.profiles.get_mut(&id).expect("the active profile exists")
+    }
+
+    fn edit_page(&mut self, id: Uuid) -> CommandResult<&mut Page> {
+        self.active_profile().page(id).ok_or("Page introuvable.")?;
+        Ok(self.edit_profile().page_mut(id).expect("checked above"))
+    }
+
+    fn show_page(&mut self, page_id: Uuid) {
+        self.settings.active_pages.insert(self.active_profile_id(), page_id);
+        self.settings_dirty = true;
+    }
+
+    fn require_inside_grid(&self, position: Position) -> CommandResult {
+        if self.active_profile().grid.contains(position) { Ok(()) } else { Err("Case hors de la grille.".into()) }
+    }
+}
+
+fn default_background(action_id: &str) -> Option<&'static str> {
+    builtin::find(action_id).map(|action| action.background)
+}
+
+/// The page opened by a folder key.
+pub fn folder_page(key: &Key) -> Option<Uuid> {
+    if key.action_id != builtin::FOLDER {
+        return None;
+    }
+    key.settings.get("pageId")?.as_str()?.parse().ok()
+}
+
+/// Creates the page behind a folder key, with a "back" key in its first cell.
+fn create_folder(profile: &mut Profile, parent_id: Uuid, key: &mut Key) {
+    let mut page = Page::new("Dossier".into(), Some(parent_id));
+    page.keys.insert(
+        Position { column: 0, row: 0 },
+        Key {
+            id: Uuid::new_v4(),
+            action_id: builtin::BACK.into(),
+            title: String::new(),
+            icon: Icon::Default,
+            background: default_background(builtin::BACK).unwrap_or(PLUGIN_BACKGROUND).into(),
+            settings: actions::default_settings(builtin::BACK),
+            state: 0,
+            resources: ActionSettings::new(),
+        },
+    );
+    key.settings.insert("pageId".into(), page.id.to_string().into());
+    profile.pages.push(page);
+}
+
+/// Restores the rules the rest of the code relies on, in case the file was edited by hand or
+/// comes from version 0.1, where folder keys had no page. Returns true when something changed.
+fn repair(profile: &mut Profile) -> bool {
+    let before = profile.clone();
+    if !profile.grid.is_valid() {
+        profile.grid = Grid { columns: 5, rows: 3 };
+    }
+
+    // Each folder page needs exactly one key opening it, on the page it says is its parent.
+    let mut owned = HashSet::new();
+    let mut missing = Vec::new();
+    for page in &profile.pages {
+        for (position, key) in page.keys.iter().filter(|(_, key)| key.action_id == builtin::FOLDER) {
+            let target = folder_page(key).and_then(|id| profile.page(id));
+            match target {
+                Some(target) if target.parent_id == Some(page.id) && owned.insert(target.id) => {}
+                _ => missing.push((page.id, *position)),
+            }
+        }
+    }
+    for page in &mut profile.pages {
+        if page.parent_id.is_some() && !owned.contains(&page.id) {
+            page.parent_id = None; // orphans become normal pages, nothing is lost
+        }
+    }
+    for (page_id, position) in missing {
+        let Some(mut key) = profile.page_mut(page_id).and_then(|page| page.keys.remove(&position)) else { continue };
+        create_folder(profile, page_id, &mut key);
+        if let Some(page) = profile.page_mut(page_id) {
+            page.keys.insert(position, key);
+        }
+    }
+
+    // Folders that only contain each other can be reached from nowhere.
+    let mut reachable: HashSet<Uuid> = profile.root_pages().map(|page| page.id).collect();
+    loop {
+        let found: Vec<Uuid> = profile
+            .pages
+            .iter()
+            .filter(|page| !reachable.contains(&page.id) && page.parent_id.is_some_and(|id| reachable.contains(&id)))
+            .map(|page| page.id)
+            .collect();
+        if found.is_empty() {
+            break;
+        }
+        reachable.extend(found);
+    }
+    profile.pages.retain(|page| reachable.contains(&page.id));
+    if profile.root_pages().next().is_none() {
+        profile.pages.push(Page::new("Page 1".into(), None));
+    }
+    *profile != before
+}
+
+fn default_settings() -> Settings {
+    Settings {
+        version: 1,
+        profile_order: Vec::new(),
+        active_profile_id: None,
+        active_pages: Default::default(),
+        server: ServerSettings {
+            lan_enabled: false,
+            port: DEFAULT_PORT,
+            // 244 random bits from the system generator.
+            token: format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple()),
+        },
+    }
+}
+
+fn next_page_name(profile: &Profile) -> String {
+    (profile.root_pages().count() + 1..)
+        .map(|index| format!("Page {index}"))
+        .find(|name| profile.pages.iter().all(|page| page.name != *name))
+        .expect("the range is endless")
+}
+
+#[cfg(test)]
+mod tests;

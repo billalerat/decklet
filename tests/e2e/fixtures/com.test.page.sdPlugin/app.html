@@ -1,0 +1,17 @@
+<!doctype html>
+<script>
+  // The style of the first plugins: a hidden page, before Node.js was available.
+  function connectElgatoStreamDeckSocket(port, uuid, event, info) {
+    const { language } = JSON.parse(info).application;
+    const socket = new WebSocket('ws://127.0.0.1:' + port);
+    socket.onopen = () => socket.send(JSON.stringify({ event, uuid }));
+    socket.onmessage = ({ data }) => {
+      const { event, context } = JSON.parse(data);
+      if (event !== 'keyDown') return;
+      const canvas = Object.assign(document.createElement('canvas'), { width: 72, height: 72 });
+      canvas.getContext('2d').fillRect(0, 0, 72, 72);
+      socket.send(JSON.stringify({ event: 'setImage', context, payload: { image: canvas.toDataURL() } }));
+      socket.send(JSON.stringify({ event: 'setTitle', context, payload: { title: 'html ' + language } }));
+    };
+  }
+</script>

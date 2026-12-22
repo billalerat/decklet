@@ -1,0 +1,12 @@
+{
+  "UUID": "com.test.sdk", "Name": "SDK officiel", "Version": "1.0.0.0", "Author": "Test", "Description": "Test",
+  "Category": "SDK officiel", "CodePath": "plugin.mjs", "Icon": "on", "SDKVersion": 3,
+  "Software": { "MinimumVersion": "7.1" }, "Nodejs": { "Version": "24" },
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "PropertyInspectorPath": "inspector.html",
+  "Actions": [
+    { "UUID": "com.test.sdk.toggle", "Name": "Bascule SDK", "Icon": "on", "UserTitleEnabled": false,
+      "States": [{ "Image": "off", "Title": "off" }, { "Image": "on", "Title": "on" }] },
+    { "UUID": "com.test.sdk.crash", "Name": "Plantage SDK", "Icon": "on", "States": [{ "Image": "on" }] }
+  ]
+}

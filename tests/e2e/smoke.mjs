@@ -1,0 +1,573 @@
+// Drives the real app through WebView2: editor, virtual deck, actions, storage on disk.
+// Windows only. Scenarios are independent (own app, own config folder) and run side by side.
+// Usage: npm run test:e2e   (SHOTS=<folder> also saves screenshots)
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { cp, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { chromium } from 'playwright-core';
+import { startFakeDiscord } from './fake-discord.mjs';
+import { build } from 'vite';
+
+// DECKLET_EXE: another build, for example while `npm run dev` uses the usual one.
+const exe = process.env.DECKLET_EXE ?? resolve(import.meta.dirname, '../../src-tauri/target/debug/decklet.exe');
+const fixtures = resolve(import.meta.dirname, 'fixtures');
+const shots = process.env.SHOTS;
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+async function until(label, check, timeout = 5000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    if (await check()) return;
+    await pause(40);
+  }
+  assert.fail(`Timeout: ${label}`);
+}
+
+async function freePort() {
+  const server = createServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address();
+  server.close();
+  await once(server, 'close');
+  return port;
+}
+
+/** One running app with its own config folder. */
+class Session {
+  errors = [];
+  log = [];
+
+  async start() {
+    if (!this.home) {
+      this.home = await mkdtemp(join(tmpdir(), 'decklet-e2e-'));
+      const page = 'com.test.page.sdPlugin';
+      await cp(join(fixtures, page), join(this.home, 'plugins', page), { recursive: true });
+    }
+    const port = await freePort();
+    this.process = spawn(exe, {
+      env: {
+        ...process.env,
+        DECKLET_HOME: this.home,
+        DECKLET_TEST_PICK: this.home,
+        // Never the real Discord of this PC.
+        DECKLET_DISCORD_PIPE: this.discord?.pipe ?? `decklet-none-${port}-`,
+        DECKLET_DISCORD_API: this.discord?.api ?? 'http://127.0.0.1:1',
+        DECKLET_PICKER_PROCESS: String(this.discord?.pickerProcess ?? 0),
+        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+      },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    this.exited = once(this.process, 'exit');
+    // Problems of the core must fail the test too, even when the app recovers.
+    this.process.stderr.on('data', (data) => {
+      if (/WARN|ERROR|panicked/.test(String(data))) this.errors.push(String(data));
+    });
+    await until('debugging port', async () => {
+      this.browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null);
+      return this.browser;
+    }, 15_000);
+    [this.context] = this.browser.contexts();
+    await until('editor page', () => this.context.pages().length > 0);
+    [this.editor] = this.context.pages();
+    this.context.on('page', (page) => this.watch(page));
+    this.watch(this.editor);
+    await this.editor.getByTestId('grid').waitFor();
+  }
+
+  watch(page) {
+    page.setDefaultTimeout(5000);
+    page.on('pageerror', (error) => this.errors.push(error.message));
+    page.on('console', (message) => message.type() === 'error' && this.errors.push(message.text()));
+  }
+
+  /** Closes the window like a user would, so that the last save is tested too. */
+  async stop() {
+    if (!this.process) return;
+    const { pid } = this.process;
+    this.process = undefined;
+    const script = join(import.meta.dirname, 'close-window.ps1');
+    const flags = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script];
+    await promisify(execFile)('powershell', [...flags, '-ProcessId', String(pid), '-Title', 'Decklet']);
+    const closed = await Promise.race([this.exited.then(() => true), pause(5000)]);
+    if (!closed) {
+      await promisify(execFile)('taskkill', ['/PID', String(pid), '/T', '/F']).catch(() => {});
+      assert.fail('The app did not quit when its window was closed');
+    }
+  }
+}
+
+const cell = (page, position) => page.locator(`[data-position="${position}"]`);
+const shot = (page, name) => (shots ? page.screenshot({ path: join(shots, `${name}.png`) }) : undefined);
+
+/** Everything a scenario needs, bound to the current window of the session. */
+function tools(session) {
+  const { editor } = session;
+  const label = (position) => cell(editor, position).getAttribute('aria-label');
+  const palette = (name) => editor.locator('aside').first().getByRole('button', { name });
+  const place = async (position, action) => {
+    await cell(editor, position).click();
+    await palette(action).click();
+    await until(`${action} placed`, async () => (await label(position)).includes(action));
+  };
+  const drag = async (from, to) => {
+    const a = await from.boundingBox();
+    const b = await to.boundingBox();
+    await editor.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await editor.mouse.down();
+    await editor.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+    await editor.mouse.up();
+    await pause(100); // dnd-kit swallows clicks for 50 ms after a drop
+  };
+  const openDeck = async () => {
+    const opened = session.context.waitForEvent('page');
+    await editor.getByRole('button', { name: 'Deck virtuel' }).click();
+    const deck = await opened;
+    await deck.getByTestId('deck-grid').waitFor();
+    return deck;
+  };
+  const step = (text) => session.log.push(`  ok  ${text}`);
+  return { session, editor, home: session.home, label, palette, place, drag, openDeck, step };
+}
+
+const outcome = (page, name, result) =>
+  page.getByRole('button', { name }).locator(`[data-outcome="${result}"]`).waitFor();
+
+/** Bundles the plugin made with the official SDK, and packs it like a published one. */
+async function packSdkPlugin(home) {
+  const folder = join(home, 'package');
+  await cp(join(fixtures, 'com.test.sdk.sdPlugin'), join(folder, 'com.test.sdk.sdPlugin'), { recursive: true });
+  await build({
+    configFile: false,
+    logLevel: 'error',
+    ssr: { noExternal: true },
+    build: {
+      ssr: join(fixtures, 'sdk-plugin.mjs'),
+      outDir: join(folder, 'com.test.sdk.sdPlugin'),
+      emptyOutDir: false,
+      rollupOptions: { output: { entryFileNames: 'plugin.mjs' } },
+    },
+  });
+  const zip = join(home, 'test.zip');
+  await promisify(execFile)('C:\\Windows\\System32\\tar.exe', ['-a', '-cf', zip, '-C', folder, 'com.test.sdk.sdPlugin']);
+  await rename(zip, join(home, 'test.streamDeckPlugin'));
+}
+
+const isRunning = (pid) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+const scenarios = {
+  async counter({ session, editor, place, openDeck, step }) {
+    await place('0,0', 'Compteur');
+    const deck = await openDeck();
+    const key = deck.getByRole('button', { name: 'Compteur' });
+    const shows = (text) => until(`counter shows ${text}`, async () => (await key.locator('[data-title]').innerText()) === text);
+    await shows('0');
+    await key.click();
+    await key.click();
+    await shows('2');
+    assert.equal(await cell(editor, '0,0').innerText(), '2');
+    step('plugin Node.js : compter les appuis avec setTitle');
+
+    const inspector = editor.frameLocator('iframe');
+    await inspector.getByLabel('Ajouter à chaque appui').fill('5');
+    await pause(150);
+    await key.click();
+    await shows('7');
+    await shot(editor, 'counter');
+    await inspector.getByRole('button', { name: 'Remettre à zéro' }).click();
+    await shows('0');
+    await inspector.getByText('Compteur remis à zéro').waitFor();
+    step('Property Inspector : réglages et messages dans les deux sens');
+
+    const background = await inspector.locator('html').evaluate((html) => getComputedStyle(html).backgroundColor);
+    assert.equal(background, 'rgb(26, 28, 31)');
+    const frame = editor.frames().find((candidate) => candidate !== editor.mainFrame());
+    const access = await frame.evaluate(async () => {
+      if (!window.__TAURI_INTERNALS__) return 'no bridge';
+      return window.__TAURI_INTERNALS__.invoke('get_state').then(() => 'ALLOWED', () => 'denied');
+    });
+    assert.notEqual(access, 'ALLOWED');
+    session.errors = session.errors.filter((text) => !text.includes('ipc.localhost')); // caused by this very test
+    step(`un Property Inspector n’accède pas à l’éditeur (${access})`);
+
+    await key.click();
+    await shows('5');
+    await session.stop();
+    await session.start();
+    const after = tools(session);
+    await until('count restored', async () => (await cell(after.editor, '0,0').innerText()) === '5');
+    step('le compte est restauré après un redémarrage');
+  },
+
+  async discord({ session, editor, place, openDeck, step }) {
+    const { discord } = session;
+    const icon = (page, name) => page.getByRole('button', { name }).locator('img').first().getAttribute('src');
+
+    await place('0,0', 'Couper le micro');
+    const deck = await openDeck();
+    const away = await icon(deck, 'Couper le micro');
+    await editor.getByRole('button', { name: 'Connecter Discord' }).click();
+    const dialog = editor.getByRole('dialog', { name: 'Discord' });
+    await shot(editor, 'discord-setup');
+    await dialog.getByRole('textbox').fill('abc');
+    await dialog.getByRole('button', { name: 'Connecter', exact: true }).click();
+    await dialog.getByRole('alert').getByText('Identifiant du client').waitFor();
+    await dialog.getByRole('textbox').fill(discord.clientId);
+    await dialog.getByRole('button', { name: 'Connecter', exact: true }).click();
+    await dialog.getByText('Connecté en tant que').waitFor();
+    await dialog.getByRole('button', { name: 'Fermer' }).click();
+    await until('icon lit', async () => (await icon(deck, 'Couper le micro')) !== away);
+    step('se connecter à Discord');
+
+    const open = await icon(deck, 'Couper le micro');
+    await deck.getByRole('button', { name: 'Couper le micro' }).click();
+    await until('muted in discord', () => discord.voice.mute);
+    await until('icon follows', async () => (await icon(deck, 'Couper le micro')) !== open);
+    discord.change({ mute: false });
+    await until('icon follows discord itself', async () => (await icon(deck, 'Couper le micro')) === open);
+    step('micro : l’icône suit Decklet et Discord');
+
+    await place('1,0', 'Volume Discord');
+    const volume = cell(editor, '1,0').locator('[data-title]');
+    await until('volume shown', async () => (await volume.innerText()) === '80 %');
+    await editor.getByLabel('De combien').fill('15');
+    await deck.getByRole('button', { name: 'Volume Discord' }).click();
+    await until('volume changed', async () => (await volume.innerText()) === '95 %');
+    step('volume affiché et modifié');
+
+    await place('2,0', 'Salon vocal');
+    await editor.getByLabel('Serveur').selectOption({ label: 'Mon serveur' });
+    await editor.getByRole('combobox', { name: 'Salon vocal' }).selectOption({ label: 'Général' });
+    await until('channel name', async () => (await cell(editor, '2,0').locator('[data-title]').innerText()) === 'Général');
+    await deck.getByRole('button', { name: 'Salon vocal' }).click();
+    await until('joined', () => discord.channel === 'v1');
+
+    await place('4,0', 'Volume d’une personne');
+    await editor.getByRole('combobox', { name: 'Personne' }).selectOption({ label: 'Ana' });
+    await editor.getByLabel('De combien').fill('40');
+    await deck.getByRole('button', { name: 'Volume d’une personne' }).click();
+    await until('person volume', async () => (await cell(editor, '4,0').locator('[data-title]').innerText()) === 'Ana\n140 %');
+    assert.equal(discord.person.volume, 140);
+    step('volume d’une personne');
+
+    await place('0,1', 'Partager l’écran');
+    const idle = await icon(deck, 'Partager l’écran');
+    const shareKey = deck.getByRole('button', { name: 'Partager l’écran' });
+    await shareKey.click();
+    await until('discord asks', () => discord.isPickerOpen);
+    discord.pick('Jeu 1');
+    await until('icon lit', async () => (await icon(deck, 'Partager l’écran')) !== idle);
+    await shareKey.click();
+    await until('sharing stopped', () => !discord.sharing);
+    step('partage d’écran : choisir dans Discord, puis arrêter');
+
+    const screens = await editor.evaluate(() => window.__TAURI_INTERNALS__.invoke('screen_count'));
+    const screen = Math.min(screens, 3);
+    await editor.getByRole('button', { name: 'Écran', exact: true }).click();
+    await editor.getByLabel('Écran à partager').selectOption(String(screen));
+    await shareKey.click();
+    await until('screen chosen', () => discord.shared !== null, 10_000);
+    assert.equal(discord.shared, `Écran ${screen}`);
+    await editor.getByRole('status').getByText(`Partage de l’écran ${screen}`).waitFor();
+    await shareKey.click();
+    await until('sharing stopped', () => !discord.sharing);
+    step(`partage direct de l’écran ${screen}, sans toucher à la souris`);
+
+    await editor.getByRole('button', { name: 'Application', exact: true }).click();
+    await editor.getByRole('button', { name: 'Tester' }).click();
+    await until('application shared', () => typeof discord.shared === 'number');
+    assert.notEqual(discord.shared, session.process.pid);
+    step('partage de la dernière application, même avec Tester');
+
+    await place('1,1', 'Soundboard');
+    await editor.getByRole('combobox', { name: 'Son' }).selectOption({ label: '🦆 quack' });
+    await editor.getByRole('button', { name: 'Tester' }).click();
+    await until('sound played', () => discord.sounds.includes('s1'));
+    step('soundboard');
+    await pause(1600); // the check marks fade
+    await shot(editor, 'discord');
+    await deck.getByRole('button', { name: 'Salon vocal' }).click();
+    await until('left', () => discord.channel === null);
+    step('rejoindre puis quitter un salon');
+
+    await place('3,0', 'Périphérique audio');
+    await editor.getByRole('combobox', { name: 'Périphérique' }).selectOption({ label: 'Casque' });
+    await editor.getByRole('button', { name: 'Tester' }).click();
+    await until('device chosen', () => discord.voice.output.device_id === 'headset');
+    step('changer de périphérique');
+
+    await session.stop();
+    await session.start();
+    await until('muted icon after restart', async () => {
+      const image = cell(session.editor, '1,0').locator('[data-title]');
+      return (await image.innerText({ timeout: 200 }).catch(() => '')) === '95 %';
+    });
+    assert.equal(discord.questions, 1);
+    step('reconnexion sans rien redemander');
+  },
+
+  async plugins({ session, editor, home, place, openDeck, step }) {
+    const title = (position) => cell(editor, position).locator('[data-title]').innerText({ timeout: 200 }).catch(() => '');
+    const status = (name) => editor.getByRole('dialog', { name: 'Plugins' }).getByRole('listitem').filter({ hasText: name });
+
+    await packSdkPlugin(home);
+    await editor.getByRole('button', { name: 'Plugins' }).click();
+    await editor.getByRole('button', { name: 'Installer un plugin' }).click();
+    await editor.getByText('« SDK officiel » est installé.').waitFor();
+    await status('SDK officiel').getByText('En marche').waitFor();
+    await status('Page HTML').getByText('En marche').waitFor({ timeout: 10_000 });
+    await shot(editor, 'plugins');
+    await editor.getByRole('button', { name: 'Fermer' }).click();
+    step('installer un paquet .streamDeckPlugin');
+
+    await place('0,0', 'Bascule SDK');
+    const deck = await openDeck();
+    const key = deck.getByRole('button', { name: 'Bascule SDK' });
+    await until('default title', async () => (await title('0,0')) === 'off');
+    await key.click();
+    await outcome(deck, 'Bascule SDK', 'ok');
+    await until('first press', async () => (await title('0,0')) === '1/1');
+    await key.click();
+    await until('second press', async () => (await title('0,0')) === '2/2');
+    step('SDK officiel : réglages, réglages globaux, titre, showOk');
+
+    const inspector = editor.frameLocator('iframe');
+    await inspector.getByRole('button', { name: 'ping' }).click();
+    await inspector.getByText('été').waitFor();
+    step('SDK officiel : dialogue avec le Property Inspector');
+
+    await place('1,0', 'Bonjour HTML');
+    await deck.getByRole('button', { name: 'Bonjour HTML' }).click();
+    await until('html plugin answered', async () => (await title('1,0')) === 'html fr');
+    await cell(editor, '1,0').locator('img').waitFor();
+    step('ancien plugin HTML');
+
+    await place('2,0', 'Plantage SDK');
+    await until('crash key ready', async () => (await title('2,0')) === 'prêt');
+    const plugin = join(home, 'plugins', 'com.test.sdk.sdPlugin');
+    const firstPid = Number(await readFile(join(plugin, 'pid.txt'), 'utf8'));
+    await deck.getByRole('button', { name: 'Plantage SDK' }).click();
+    await until('restarted', async () => Number(await readFile(join(plugin, 'pid.txt'), 'utf8')) !== firstPid);
+    await key.click();
+    await until('works again', async () => (await title('0,0')) === '3/3');
+    session.errors = session.errors.filter((text) => !text.includes('plugin com.test.sdk ended')); // caused on purpose
+    step('un plugin planté est relancé, sans perdre ses réglages');
+
+    const pid = Number(await readFile(join(plugin, 'pid.txt'), 'utf8'));
+    assert.ok(isRunning(pid));
+    await session.stop();
+    await until('plugin stopped with the app', () => !isRunning(pid));
+    step('fermer l’application arrête les plugins');
+  },
+
+  async edition({ editor, home, label, palette, place, drag, step }) {
+    await drag(palette('Lancer une application'), cell(editor, '0,0'));
+    await until('action placed', async () => (await label('0,0')).startsWith('Lancer'));
+    step('glisser une action sur une case');
+
+    await editor.getByLabel('Titre').fill('Mon script');
+    await editor.getByLabel('Icône 🎬').click();
+    await until('title shown', async () => (await label('0,0')).startsWith('Mon script'));
+    await until('icon shown', async () => (await cell(editor, '0,0').innerText()).includes('🎬'));
+    step('modifier le titre et l’icône');
+
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    await writeFile(join(home, 'icon.png'), Buffer.from(png, 'base64'));
+    await editor.getByRole('button', { name: 'Image' }).click();
+    await until('image loaded', () =>
+      cell(editor, '0,0').locator('img').evaluate((img) => img.naturalWidth > 0, null, { timeout: 200 }).catch(() => false));
+    step('choisir une image locale');
+
+    await drag(cell(editor, '0,0'), cell(editor, '3,1'));
+    await until('key moved', async () => (await label('3,1')).startsWith('Mon script') && (await label('0,0')).startsWith('Case vide'));
+    await place('1,0', 'Ouvrir une URL');
+    await drag(cell(editor, '1,0'), cell(editor, '3,1'));
+    await until('keys swapped', async () => (await label('1,0')).startsWith('Mon script') && (await label('3,1')).startsWith('Ouvrir'));
+    step('déplacer et échanger des touches');
+
+    await cell(editor, '3,1').click();
+    await editor.getByLabel('Adresse').fill('javascript:alert(1)');
+    await editor.getByRole('button', { name: 'Tester' }).click();
+    await editor.getByRole('status').getByText('pas accepté').waitFor();
+    step('adresse dangereuse refusée, avec explication');
+
+    await place('0,1', 'Raccourci / texte');
+    await editor.getByRole('button', { name: 'Raccourci', exact: true }).last().click();
+    await editor.keyboard.press('Control+Shift+KeyM');
+    await editor.getByText('Ctrl + Maj + M').waitFor();
+    await shot(editor, 'shortcut');
+    step('enregistrer un raccourci');
+  },
+
+  async deck({ session, editor, label, place, openDeck, step }) {
+    await place('1,0', 'Changer de page');
+    await editor.getByLabel('Titre').fill('Suivante');
+    await until('title', async () => (await label('1,0')).startsWith('Suivante'));
+    const deck = await openDeck();
+    const access = await deck.evaluate(async () => {
+      if (!window.__TAURI_INTERNALS__) return 'no bridge';
+      return window.__TAURI_INTERNALS__.invoke('get_state').then(() => 'ALLOWED', () => 'denied');
+    });
+    assert.notEqual(access, 'ALLOWED');
+    session.errors = session.errors.filter((text) => !text.includes('ipc.localhost')); // caused by this very test
+    step(`le deck virtuel n’accède pas aux commandes de l’éditeur (${access})`);
+
+    const key = deck.getByRole('button', { name: /Suivante/ });
+    await editor.getByLabel('Ajouter une page').click();
+    await until('page 2 on deck', async () => (await deck.locator('nav').innerText()).includes('Page 2'));
+    await deck.getByLabel('Page précédente').click();
+    await key.hover();
+    await deck.mouse.down();
+    await until('page 2 in editor', async () => (await label('1,0')).startsWith('Case vide'));
+    await deck.mouse.up();
+    step('changer de page depuis une touche');
+
+    await editor.getByRole('button', { name: 'Page 1' }).click();
+    await place('0,0', 'Ouvrir un dossier');
+    await editor.getByLabel('Nom du dossier').fill('Lumières');
+    await deck.getByRole('button', { name: 'Ouvrir un dossier' }).click();
+    await until('folder opened', async () => (await label('0,0')).startsWith('Retour'));
+    await editor.getByRole('navigation').getByText('Lumières').waitFor();
+    await shot(editor, 'folder');
+    await shot(deck, 'deck-folder');
+    await place('2,2', 'Requête HTTP');
+    await deck.getByRole('button', { name: 'Retour', exact: true }).click();
+    await until('back to page 1', async () => (await label('0,0')).startsWith('Ouvrir un dossier'));
+    step('ouvrir un dossier et en revenir');
+
+    await cell(editor, '0,0').click();
+    await editor.keyboard.press('Delete');
+    await editor.getByRole('button', { name: 'Annuler' }).click();
+    assert.match(await label('0,0'), /dossier/);
+    await editor.keyboard.press('Escape');
+    await cell(editor, '0,0').click();
+    await editor.keyboard.press('Delete');
+    await editor.getByRole('button', { name: 'Supprimer le dossier' }).click();
+    await until('folder deleted', async () => (await label('0,0')).startsWith('Case vide'));
+    step('confirmation avant de supprimer un dossier rempli');
+  },
+
+  async actions({ editor, home, place, openDeck, step }) {
+    const requests = [];
+    const server = createServer(async (request, response) => {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      requests.push({ method: request.method, key: request.headers['x-key'], body });
+      response.writeHead(request.url === '/broken' ? 500 : 200).end();
+    }).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const base = `http://127.0.0.1:${server.address().port}`;
+    try {
+      await place('0,0', 'Lancer une application');
+      await editor.getByRole('button', { name: 'Commande', exact: true }).click();
+      const file = join(home, 'un résultat.txt');
+      await editor.getByRole('textbox', { name: 'Commande' }).fill(`echo bonjour> "${file}"`);
+
+      await place('1,0', 'Requête HTTP');
+      await editor.getByLabel('Méthode').selectOption('POST');
+      await editor.getByLabel('Adresse').fill(`${base}/light`);
+      await editor.getByLabel('En-têtes').fill('X-Key: secret');
+      await editor.getByLabel('Contenu').fill('{"on":true}');
+      await shot(editor, 'http');
+
+      const deck = await openDeck();
+      await deck.getByRole('button', { name: 'Lancer' }).click();
+      await outcome(deck, 'Lancer', 'ok');
+      assert.equal((await readFile(file, 'utf8')).trim(), 'bonjour');
+      step('commande exécutée depuis le deck virtuel');
+
+      await deck.getByRole('button', { name: 'Requête' }).click();
+      await outcome(deck, 'Requête', 'ok');
+      assert.deepEqual(requests, [{ method: 'POST', key: 'secret', body: '{"on":true}' }]);
+      await editor.getByRole('status').getByText('200').waitFor();
+      step('requête HTTP envoyée, résultat affiché');
+
+      await editor.getByLabel('Adresse').fill(`${base}/broken`);
+      await editor.getByRole('button', { name: 'Tester' }).click();
+      await outcome(deck, 'Requête', 'alert');
+      await editor.getByRole('status').getByText('500').waitFor();
+      await shot(deck, 'deck-alert');
+      step('échec signalé sur la touche');
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  },
+
+  async storage(context) {
+    const { session, editor, home, label, place, step } = context;
+    await place('1,0', 'Lancer une application');
+    await editor.getByLabel('Titre').fill('Mon script');
+    await editor.getByLabel('Programme ou fichier').fill('C:\\outil.exe');
+    await place('3,1', 'Ouvrir une URL');
+
+    await editor.getByLabel('Colonnes').selectOption('8');
+    await editor.getByLabel('Lignes').selectOption('4');
+    await until('8x4 grid', async () => (await editor.locator('[data-position]').count()) === 32);
+    step('grille 8×4');
+
+    await cell(editor, '3,1').click();
+    await editor.keyboard.press('Delete');
+    await until('key deleted', async () => (await label('3,1')).startsWith('Case vide'));
+    step('supprimer une touche au clavier');
+
+    await editor.getByLabel('Nouveau profil').click();
+    await editor.getByLabel('Nom du profil').fill('Jeux');
+    await editor.keyboard.press('Enter');
+    await until('new profile', async () => (await editor.locator('[data-position]').count()) === 15);
+    await place('0,0', 'Changer de profil');
+    await editor.getByLabel('Profil à afficher').selectOption({ label: 'Par défaut' });
+    await editor.getByRole('button', { name: 'Tester' }).click();
+    await until('first profile', async () => (await editor.locator('[data-position]').count()) === 32);
+    step('créer un profil et en changer par une touche');
+
+    await session.stop();
+    await session.start();
+    const after = tools(session);
+    await until('restored', async () => (await after.label('1,0')).startsWith('Mon script'));
+    await cell(after.editor, '1,0').click();
+    assert.equal(await after.editor.getByLabel('Programme ou fichier').inputValue(), 'C:\\outil.exe');
+    assert.equal((await readdir(join(home, 'config', 'profiles'))).length, 2);
+    const settings = JSON.parse(await readFile(join(home, 'config', 'settings.json'), 'utf8'));
+    assert.equal(settings.server.lanEnabled, false);
+    step('tout est restauré après un redémarrage');
+  },
+};
+
+async function run(name, scenario) {
+  const session = new Session();
+  if (name === 'discord') session.discord = await startFakeDiscord();
+  const started = Date.now();
+  try {
+    await session.start();
+    await scenario(tools(session));
+    await session.stop(); // the last save happens while quitting
+    assert.deepEqual(session.errors, [], 'errors in the app');
+    return true;
+  } catch (error) {
+    if (session.editor) await shot(session.editor, `failure-${name}`)?.catch(() => {});
+    session.log.push(`  FAILED  ${error.stack}`, `  app errors: ${JSON.stringify(session.errors, null, 2)}`);
+    return false;
+  } finally {
+    await session.stop().catch(() => {});
+    await session.discord?.close();
+    await rm(session.home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
+    console.log([`${name} (${((Date.now() - started) / 1000).toFixed(1)} s)`, ...session.log].join('\n'));
+  }
+}
+
+// `node smoke.mjs discord` runs only this one.
+const only = process.argv.slice(2);
+const chosen = Object.entries(scenarios).filter(([name]) => only.length === 0 || only.includes(name));
+const results = await Promise.all(chosen.map(([name, scenario]) => run(name, scenario)));
+process.exit(results.every(Boolean) ? 0 : 1);

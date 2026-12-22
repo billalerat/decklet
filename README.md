@@ -1,0 +1,99 @@
+# Decklet
+
+Alternative open source, légère et modulaire à Elgato Stream Deck.
+Cœur en Rust (Tauri 2), interface en React, TypeScript et Tailwind.
+
+## Commandes
+
+Prérequis pour développer : Node 22+, Rust stable et, sous Windows, les outils de compilation C++ de Visual Studio.
+
+| Commande | Rôle |
+| --- | --- |
+| `npm install` | Installe les dépendances de l'interface |
+| `npm run dev` | Lance l'application avec rechargement à chaud |
+| `npm run build` | Compile l'application et son installateur |
+| `npm run typecheck` | Vérifie les types de l'interface |
+| `npm test` | Tests du cœur Rust |
+| `npm run test:e2e` | Compile, puis pilote la vraie application (Windows) |
+
+## Organisation
+
+```
+src-tauri/src/
+  model.rs     données, commandes et événements
+  core.rs      état, appuis de touches, enregistrement ; ne dépend d'aucune fenêtre
+  store/       profils, pages, dossiers, touches → JSON
+  actions/     actions natives
+  server.rs    HTTP + WebSocket du deck virtuel
+  discord/     pilotage local de Discord
+    ipc.rs       canal local et messages
+    oauth.rs     accord de l'utilisateur (PKCE, sans mot de passe d'application)
+    vault.rs     jetons chiffrés pour l'utilisateur Windows
+    icons.rs     ce que montrent les touches
+    picker.rs    choix d'un écran dans la fenêtre de partage
+  plugins/     hôte de plugins Stream Deck
+    manifest.rs  lecture de manifest.json, images, traductions
+    mod.rs       protocole du SDK, états, Property Inspectors
+    process.rs   lancement et arrêt des programmes
+    server.rs    WebSocket et fichiers donnés aux plugins
+    install.rs   paquets .streamDeckPlugin
+  lib.rs       fenêtres et commandes Tauri
+src/shared/    types partagés de l'interface
+src/renderer/  éditeur et page du deck virtuel
+plugins/       plugins livrés avec l'application, dont l'exemple « Compteur »
+```
+
+Pour ajouter une action native : `actions/builtin.rs`, un module dans `actions/`,
+`src/shared/actions.ts`, puis son formulaire dans `action-settings.tsx`.
+
+## Plugins Stream Deck
+
+Decklet lance les plugins faits pour le SDK officiel : Node.js (Node 20+ doit être installé), programmes
+Windows et anciennes pages HTML. Bouton **Plugins**, puis **Installer un plugin** (`.streamDeckPlugin`),
+ou copie d'un dossier `*.sdPlugin` dans `%APPDATA%\Decklet\plugins`.
+
+Pris en charge : `registerPlugin`, `registerPropertyInspector`, `willAppear`, `willDisappear`, `keyDown`,
+`keyUp`, `titleParametersDidChange`, `deviceDidConnect`, `deviceDidChange`, `propertyInspectorDidAppear`,
+`propertyInspectorDidDisappear`, `setTitle`, `setImage`, `setState`, `showOk`, `showAlert`, `openUrl`,
+`logMessage`, `setSettings`, `getSettings`, `setGlobalSettings`, `getGlobalSettings`, `setResources`,
+`getResources`, `sendToPlugin`, `sendToPropertyInspector`.
+
+Pas encore : molettes et écrans tactiles, multi-actions, `switchToProfile`, `applicationDidLaunch`,
+`systemDidWakeUp`, liens `streamdeck://`. Les plugins du Marketplace protégés par DRM ne marchent que dans
+le logiciel d'Elgato.
+
+Chaque plugin a son journal dans `%APPDATA%\Decklet\logs`.
+
+## Discord
+
+Actions intégrées : micro, son, salon vocal, volume, volume d'une personne, mode de voix, périphérique audio,
+partage d'écran, caméra, soundboard. Ces trois dernières utilisent des commandes que Discord ne documente pas
+(voir [Discord Userdoccers](https://discord-userdoccers.pages.dev/topics/rpc)) : elles peuvent cesser de marcher. Decklet parle à
+l'application Discord ouverte sur le même PC. Discord réserve ce pilotage au propriétaire (et aux testeurs) d'une
+application déclarée sur son portail : chaque utilisateur crée donc la sienne, une fois. L'assistant s'ouvre avec
+le bouton **Connecter Discord** des réglages d'une touche Discord.
+
+Réglages de l'application, page OAuth2 : **Public Client** activé, `http://localhost` dans **Redirects**.
+
+Discord annule les réglages de voix faits par une application quand elle se ferme.
+
+Le partage direct d'un écran (Windows) n'a pas de commande chez Discord : `discord/picker.rs` choisit l'écran dans sa
+fenêtre de partage par l'accessibilité de Windows. Il la reconnaît à sa forme, sans dépendre de la langue.
+
+## Données
+
+Sous Windows : `%APPDATA%\Decklet\config` (`settings.json`, `profiles/`, `images/`, `plugin-settings/`, `discord.json`).
+La variable `DECKLET_HOME` permet de choisir un autre dossier.
+Un fichier au contenu invalide est renommé en `.invalid-<date>`, jamais écrasé.
+Les réglages des actions sont enregistrés en clair, y compris les en-têtes HTTP.
+
+## Avancement
+
+- [x] Étape 1 : grille, profils, pages, deck virtuel
+- [x] Étape 2 : actions natives, dossiers
+- [x] Étape 3 : plugins Stream Deck SDK
+- [ ] Étape 4 : matériel (`DeckDevice`)
+
+## Crédits
+
+Icônes : [Lucide](https://lucide.dev) (licence ISC).

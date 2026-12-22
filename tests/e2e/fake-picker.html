@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- Same shape as the sharing window of Discord, with things that must not be pressed. -->
+<html lang="fr">
+  <meta charset="utf-8" />
+  <title>Faux partage</title>
+  <body>
+    <div role="tablist"><button role="tab">Amis</button><button role="tab">En ligne</button><button role="tab">Tous</button></div>
+    <button onclick="pick('decoy')">Écran 2</button>
+    <main></main>
+    <script>
+      const main = document.querySelector('main');
+      const pick = (what) => fetch(`/pick?what=${encodeURIComponent(what)}`);
+      const sources = { Applications: ['Jeu 1', 'Vidéo 2'], 'Écran entier': ['Écran\u00a01', 'Écran\u00a02', 'Écran\u00a03'], Appareils: [] };
+      let tab = 'Applications';
+      let shown = Object.keys(sources)[0];
+      const draw = () => {
+        const tabs = Object.keys(sources).map((name) => `<button role="tab" aria-selected="${name === tab}">${name}</button>`);
+        const buttons = sources[shown].map((name) => `<button class="source">${name}</button>`);
+        main.innerHTML = `<div role="dialog" aria-modal="true"><div><div role="tablist">${tabs.join('')}</div><div>${buttons.join('')}</div><button aria-haspopup="menu" aria-expanded="false">Qualité</button></div></div>`;
+        main.querySelectorAll('[role=tab]').forEach((button) => (button.onclick = () => {
+          tab = button.textContent;
+          draw();
+          // The list changes after the tab, as in the real one.
+          setTimeout(() => { shown = tab; draw(); }, 250);
+        }));
+        main.querySelectorAll('.source').forEach((button) => (button.onclick = () => pick(button.textContent)));
+      };
+      let isOpen = false;
+      setInterval(async () => {
+        const wanted = (await (await fetch('/picker')).text()) === 'open';
+        if (wanted === isOpen) return;
+        isOpen = wanted;
+        tab = shown = 'Applications';
+        if (isOpen) draw();
+        else main.innerHTML = '';
+      }, 100);
+    </script>
+  </body>
+</html>

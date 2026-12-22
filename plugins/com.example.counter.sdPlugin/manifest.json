@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.example.counter",
+  "Name": "Compteur",
+  "Version": "1.0.0.0",
+  "Author": "Decklet",
+  "Description": "Plugin d'exemple : compte les appuis sur une touche.",
+  "Category": "Exemple",
+  "CategoryIcon": "images/action",
+  "Icon": "images/action",
+  "CodePath": "bin/plugin.js",
+  "PropertyInspectorPath": "ui/counter.html",
+  "SDKVersion": 2,
+  "Software": { "MinimumVersion": "6.4" },
+  "Nodejs": { "Version": "24" },
+  "OS": [
+    { "Platform": "windows", "MinimumVersion": "10" },
+    { "Platform": "mac", "MinimumVersion": "12" }
+  ],
+  "Actions": [
+    {
+      "UUID": "com.example.counter.increment",
+      "Name": "Compteur",
+      "Tooltip": "Ajoute 1 à chaque appui",
+      "Icon": "images/action",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "images/key", "Title": "0", "TitleAlignment": "middle" }]
+    }
+  ]
+}

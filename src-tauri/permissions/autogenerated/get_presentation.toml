@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-presentation"
+description = "Enables the get_presentation command without any pre-configured scope."
+commands.allow = ["get_presentation"]
+
+[[permission]]
+identifier = "deny-get-presentation"
+description = "Denies the get_presentation command without any pre-configured scope."
+commands.deny = ["get_presentation"]

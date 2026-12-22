@@ -1,0 +1,33 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "editor",
+  "description": "The editor window is the only one allowed to talk to the Rust core",
+  "windows": ["editor"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-get-state",
+    "allow-dispatch",
+    "allow-test-key",
+    "allow-get-presentation",
+    "allow-open-inspector",
+    "allow-reload-plugins",
+    "allow-install-plugin",
+    "allow-open-plugins-folder",
+    "allow-get-discord",
+    "allow-configure-discord",
+    "allow-login-discord",
+    "allow-logout-discord",
+    "allow-discord-servers",
+    "allow-discord-channels",
+    "allow-discord-sounds",
+    "allow-screen-count",
+    "allow-open-discord-portal",
+    "allow-pick-image",
+    "allow-pick-program",
+    "allow-get-server-info",
+    "allow-set-lan-enabled",
+    "allow-open-virtual-deck",
+    "allow-open-config-folder"
+  ]
+}

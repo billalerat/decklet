@@ -1,0 +1,362 @@
+//! Everything persisted on disk or exchanged with the windows. `src/shared/model.ts` mirrors it.
+
+use std::{collections::BTreeMap, fmt, str::FromStr, sync::Arc};
+
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
+use uuid::Uuid;
+
+use crate::discord::DiscordState;
+
+pub const MAX_COLUMNS: u8 = 12;
+pub const MAX_ROWS: u8 = 8;
+const MAX_NAME: usize = 60;
+const MAX_TITLE: usize = 120;
+
+pub type ActionSettings = serde_json::Map<String, serde_json::Value>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Grid {
+    pub columns: u8,
+    pub rows: u8,
+}
+
+impl Grid {
+    pub fn is_valid(self) -> bool {
+        (1..=MAX_COLUMNS).contains(&self.columns) && (1..=MAX_ROWS).contains(&self.rows)
+    }
+
+    pub fn contains(self, position: Position) -> bool {
+        position.column < self.columns && position.row < self.rows
+    }
+}
+
+/// Zero-based, written "column,row". Same coordinates as the Stream Deck SDK.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Position {
+    pub column: u8,
+    pub row: u8,
+}
+
+impl fmt::Display for Position {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{},{}", self.column, self.row)
+    }
+}
+
+impl FromStr for Position {
+    type Err = &'static str;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        const ERROR: &str = "position must look like \"column,row\"";
+        let (column, row) = text.split_once(',').ok_or(ERROR)?;
+        Ok(Self {
+            column: column.parse().map_err(|_| ERROR)?,
+            row: row.parse().map_err(|_| ERROR)?,
+        })
+    }
+}
+
+impl Serialize for Position {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for Position {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        String::deserialize(deserializer)?.parse().map_err(D::Error::custom)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Icon {
+    #[default]
+    Default,
+    Emoji {
+        value: String,
+    },
+    /// Name of a file in the `images/` folder.
+    Image {
+        file: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Key {
+    /// Stable for the life of the key, even when moved: becomes the SDK `context` for plugins.
+    pub id: Uuid,
+    pub action_id: String,
+    pub title: String,
+    pub icon: Icon,
+    pub background: String,
+    pub settings: ActionSettings,
+    /// Current state of a plugin action that has several (on / off).
+    #[serde(default)]
+    pub state: usize,
+    /// Files a plugin attached to the key (`setResources`).
+    #[serde(default, skip_serializing_if = "ActionSettings::is_empty")]
+    pub resources: ActionSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Page {
+    pub id: Uuid,
+    pub name: String,
+    /// Set for folders: the page that holds the folder key.
+    #[serde(default)]
+    pub parent_id: Option<Uuid>,
+    pub keys: BTreeMap<Position, Key>,
+}
+
+impl Page {
+    pub fn new(name: String, parent_id: Option<Uuid>) -> Self {
+        Self { id: Uuid::new_v4(), name, parent_id, keys: BTreeMap::new() }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Profile {
+    pub version: u32,
+    pub id: Uuid,
+    pub name: String,
+    pub grid: Grid,
+    pub pages: Vec<Page>,
+}
+
+impl Profile {
+    pub fn page(&self, id: Uuid) -> Option<&Page> {
+        self.pages.iter().find(|page| page.id == id)
+    }
+
+    pub fn page_mut(&mut self, id: Uuid) -> Option<&mut Page> {
+        self.pages.iter_mut().find(|page| page.id == id)
+    }
+
+    pub fn root_pages(&self) -> impl Iterator<Item = &Page> {
+        self.pages.iter().filter(|page| page.parent_id.is_none())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub version: u32,
+    pub profile_order: Vec<Uuid>,
+    pub active_profile_id: Option<Uuid>,
+    /// Last page shown for each profile.
+    pub active_pages: BTreeMap<Uuid, Uuid>,
+    pub server: ServerSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerSettings {
+    pub lan_enabled: bool,
+    pub port: u16,
+    pub token: String,
+}
+
+/// Every change to the deck goes through one of these, whatever its origin.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "type", rename_all_fields = "camelCase")]
+pub enum Command {
+    #[serde(rename = "profile.create")]
+    ProfileCreate { name: String },
+    #[serde(rename = "profile.rename")]
+    ProfileRename { profile_id: Uuid, name: String },
+    #[serde(rename = "profile.delete")]
+    ProfileDelete { profile_id: Uuid },
+    #[serde(rename = "profile.activate")]
+    ProfileActivate { profile_id: Uuid },
+    #[serde(rename = "grid.resize")]
+    /// Only what changes: two quick choices must not undo each other.
+    GridResize { columns: Option<u8>, rows: Option<u8> },
+    #[serde(rename = "page.create")]
+    PageCreate,
+    #[serde(rename = "page.rename")]
+    PageRename { page_id: Uuid, name: String },
+    #[serde(rename = "page.delete")]
+    PageDelete { page_id: Uuid },
+    #[serde(rename = "page.activate")]
+    PageActivate { page_id: Uuid },
+    #[serde(rename = "key.assign")]
+    KeyAssign { page_id: Uuid, position: Position, action_id: String },
+    #[serde(rename = "key.move")]
+    KeyMove { page_id: Uuid, from: Position, to: Position },
+    #[serde(rename = "key.update")]
+    KeyUpdate { page_id: Uuid, position: Position, patch: KeyPatch },
+    #[serde(rename = "key.delete")]
+    KeyDelete { page_id: Uuid, position: Position },
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeyPatch {
+    pub title: Option<String>,
+    pub icon: Option<Icon>,
+    pub background: Option<String>,
+    /// Replaces all the settings of the action.
+    pub settings: Option<ActionSettings>,
+}
+
+impl KeyPatch {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.title.as_ref().is_some_and(|title| title.chars().count() > MAX_TITLE) {
+            return Err("Titre trop long.".into());
+        }
+        if self.background.as_ref().is_some_and(|color| !is_color(color)) {
+            return Err("Couleur invalide.".into());
+        }
+        match &self.icon {
+            Some(Icon::Emoji { value }) if value.is_empty() || value.chars().count() > 16 => {
+                Err("Emoji invalide.".into())
+            }
+            Some(Icon::Image { file }) if !is_image_file(file) => Err("Image invalide.".into()),
+            _ => Ok(()),
+        }
+    }
+}
+
+pub fn clean_name(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > MAX_NAME {
+        return Err(format!("Le nom doit faire entre 1 et {MAX_NAME} caractères."));
+    }
+    Ok(name.to_owned())
+}
+
+fn is_color(text: &str) -> bool {
+    text.strip_prefix('#').is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// Images are named after their SHA-256. Also what keeps requests inside the images folder.
+pub fn is_image_file(name: &str) -> bool {
+    name.split_once('.').is_some_and(|(hash, extension)| {
+        hash.len() == 64
+            && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            && image_mime(extension).is_some()
+    })
+}
+
+pub fn image_mime(extension: &str) -> Option<&'static str> {
+    Some(match extension {
+        "png" => "image/png",
+        "jpg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        _ => return None,
+    })
+}
+
+/// Snapshot pushed to every view after each change.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeckState {
+    pub profiles: Vec<ProfileSummary>,
+    pub profile: Profile,
+    pub active_page_id: Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ProfileSummary {
+    pub id: Uuid,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Outcome {
+    Ok,
+    Alert,
+}
+
+/// What the core tells the outside world: editor window, virtual decks, and hardware later.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Event {
+    State { state: DeckState },
+    KeyDown { page_id: Uuid, position: Position },
+    KeyUp { page_id: Uuid, position: Position },
+    /// Result of an action, shown on the key like the SDK's showOk / showAlert.
+    Feedback { key_id: Uuid, outcome: Outcome, message: String },
+    Notice { message: String },
+    /// Actions offered by the installed plugins.
+    Catalog { actions: Vec<PluginAction> },
+    /// What plugins show on their keys. Only holds the keys that changed.
+    Displays { displays: Vec<Display> },
+    Plugins { plugins: Vec<PluginInfo> },
+    Discord { discord: DiscordState },
+}
+
+/// An action offered by a plugin.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginAction {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub tooltip: String,
+    /// Data URL.
+    pub icon: Option<Arc<str>>,
+    /// False for actions that only make sense in profiles shipped with the plugin.
+    pub is_listed: bool,
+    pub user_title_enabled: bool,
+    pub has_inspector: bool,
+}
+
+/// What a plugin shows on a key. The user's own title and icon come first.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Display {
+    pub key_id: Uuid,
+    pub title: String,
+    /// Data URL.
+    pub image: Option<Arc<str>>,
+    pub show_title: bool,
+    /// "top", "middle" or "bottom".
+    pub title_alignment: String,
+    pub title_color: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginInfo {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub author: String,
+    pub status: PluginStatus,
+    /// Why the plugin does not run.
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PluginStatus {
+    Starting,
+    Running,
+    /// Crashed or silent; may start again by itself.
+    Failing,
+    Stopped,
+}
+
+/// Everything about plugins a window needs when it opens.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Presentation {
+    pub actions: Vec<PluginAction>,
+    pub displays: Vec<Display>,
+    pub plugins: Vec<PluginInfo>,
+}
+
+/// What a deck sends to the core.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum DeckInput {
+    KeyDown { page_id: Uuid, position: Position },
+    KeyUp { page_id: Uuid, position: Position },
+    ShowPage { page_id: Uuid },
+}

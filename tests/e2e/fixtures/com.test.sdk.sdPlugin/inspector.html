@@ -1,0 +1,17 @@
+<!doctype html>
+<body>
+  <button>ping</button><output></output>
+  <script>
+    function connectElgatoStreamDeckSocket(port, uuid, event, info, actionInfo) {
+      const { action } = JSON.parse(actionInfo);
+      const socket = new WebSocket('ws://127.0.0.1:' + port);
+      socket.onopen = () => socket.send(JSON.stringify({ event, uuid }));
+      socket.onmessage = ({ data }) => {
+        const { event, payload } = JSON.parse(data);
+        if (event === 'sendToPropertyInspector') document.querySelector('output').textContent = payload.pong;
+      };
+      document.querySelector('button').onclick = () =>
+        socket.send(JSON.stringify({ event: 'sendToPlugin', action, context: uuid, payload: { ping: 'été' } }));
+    }
+  </script>
+</body>

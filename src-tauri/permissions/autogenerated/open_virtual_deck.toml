@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-virtual-deck"
+description = "Enables the open_virtual_deck command without any pre-configured scope."
+commands.allow = ["open_virtual_deck"]
+
+[[permission]]
+identifier = "deny-open-virtual-deck"
+description = "Denies the open_virtual_deck command without any pre-configured scope."
+commands.deny = ["open_virtual_deck"]
