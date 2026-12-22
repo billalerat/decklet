@@ -408,7 +408,7 @@ async fn follows_discord_closing_and_opening() {
     core.discord().configure(CLIENT_ID).unwrap();
     connected(&core).await;
     let _ = press(&core, builtin::DISCORD_MUTE, json!({ "mode": "on" })).await;
-    let image = |core: &Core| core.presentation().displays.first().and_then(|display| display.image.clone());
+    let image = |core: &Core| core.presentation().displays.first().map(|display| (display.symbol, display.light));
     tokio::time::sleep(Duration::from_millis(50)).await;
     let muted = image(&core);
     assert!(muted.is_some());

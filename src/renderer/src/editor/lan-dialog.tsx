@@ -65,7 +65,7 @@ export function LanDialog({ onClose, onError }: Props) {
               {info.lanUrls.map(({ url }, i) => <option key={url} value={i}>{new URL(url).host}</option>)}
             </select>
           )}
-          <code className="w-full rounded-md bg-ground p-2 text-xs break-all text-muted select-text">{address.url}</code>
+          <code className="w-full rounded-md bg-raised p-2 text-xs break-all text-muted select-text">{address.url}</code>
           <p className="text-xs leading-relaxed text-muted">
             Si la page ne s’ouvre pas, autorise Decklet dans le pare-feu, ou essaie une autre adresse.
           </p>

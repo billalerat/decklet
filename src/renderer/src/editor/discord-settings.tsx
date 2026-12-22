@@ -33,7 +33,7 @@ export function DiscordSettings({ discord, pageId, position, keyData, dispatch, 
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3 rounded-md bg-ground px-3 py-2">
+      <div className="flex items-center justify-between gap-3 rounded-md bg-raised px-3 py-2">
         <span className="min-w-0 truncate text-xs text-muted">
           {isConnected ? `Connecté : ${discord.user}` : DISCORD_STATUS[discord.link]}
         </span>
@@ -180,7 +180,7 @@ function Permission({ discord, isAllowed, onError }: PermissionProps) {
   if (discord.link !== 'connected' || isAllowed) return null;
   const allow = () => void api.loginDiscord().catch((reason: unknown) => onError(errorMessage(reason)));
   return (
-    <div className="flex flex-col gap-2 rounded-md bg-ground px-3 py-2">
+    <div className="flex flex-col gap-2 rounded-md bg-raised px-3 py-2">
       <p className="text-xs leading-relaxed text-muted">
         Discord doit encore l’autoriser. Clique, puis accepte la demande affichée dans Discord.
       </p>

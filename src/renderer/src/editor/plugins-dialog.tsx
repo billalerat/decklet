@@ -10,7 +10,7 @@ interface Props {
 
 const STATUS: Record<PluginInfo['status'], { label: string; color: string }> = {
   starting: { label: 'Démarrage…', color: 'text-muted' },
-  running: { label: 'En marche', color: 'text-[#7ee2a8]' },
+  running: { label: 'En marche', color: 'text-accent font-medium' },
   failing: { label: 'En difficulté', color: 'text-accent' },
   stopped: { label: 'Arrêté', color: 'text-danger' },
 };

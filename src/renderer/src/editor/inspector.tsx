@@ -1,14 +1,15 @@
 import { ImagePlus, Play, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { isBuiltin, isDiscord, listActions } from '@shared/actions';
+import { BUILTIN_ACTIONS, isBuiltin, isDiscord, listActions } from '@shared/actions';
 import type { DeckState, Icon, Key, KeyPatch } from '@shared/model';
 import type { DiscordState, Outcome } from '@shared/protocol';
-import { KeyFace } from '../components/key-face';
 import { usePresentation } from '../components/use-presentation';
 import { ActionSettingsForm } from './action-settings';
 import { DiscordSettings } from './discord-settings';
 import { PluginSettings } from './plugin-settings';
-import { api, editorImageUrl, errorMessage, type Dispatch } from './api';
+import { api, errorMessage, type Dispatch } from './api';
+import { ColorPicker } from './color-picker';
+import { SizePicker } from './size-picker';
 
 interface Props {
   state: DeckState;
@@ -25,7 +26,7 @@ const EMOJIS = ['🎬', '🎙️', '🔇', '🎵', '💡', '🎮', '💻', '📷
 
 export function Inspector(props: Props) {
   return (
-    <aside aria-label="Réglages de la touche" className="w-96 shrink-0 overflow-y-auto border-l border-line bg-panel p-4">
+    <aside aria-label="Réglages de la touche" className="min-h-0 overflow-y-auto bg-panel p-4">
       {props.keyData && props.position ? (
         <KeyForm {...props} position={props.position} keyData={props.keyData} />
       ) : (
@@ -46,6 +47,7 @@ function KeyForm({ state, discord, lastResult, pageId, position, keyData, dispat
   const actions = listActions(pluginActions);
   const pluginAction = pluginActions.find((action) => action.id === keyData.actionId);
   const canSetTitle = pluginAction?.userTitleEnabled ?? true;
+  const defaultLabel = BUILTIN_ACTIONS.find((action) => action.id === keyData.actionId)?.label;
 
   const update = (patch: KeyPatch) =>
     dispatch({ type: 'key.update', pageId, position, patch });
@@ -69,12 +71,8 @@ function KeyForm({ state, discord, lastResult, pageId, position, keyData, dispat
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="mx-auto size-28">
-        <KeyFace keyData={keyData} imageUrl={editorImageUrl} />
-      </div>
-
       <label className="flex flex-col gap-1.5">
-        <span className="text-xs text-muted">Action</span>
+        <span className="field-label">Action</span>
         <select
           className="control"
           value={keyData.actionId}
@@ -112,12 +110,12 @@ function KeyForm({ state, discord, lastResult, pageId, position, keyData, dispat
       <hr className="border-line" />
 
       <label className="flex flex-col gap-1.5">
-        <span className="text-xs text-muted">Titre</span>
+        <span className="field-label">Titre</span>
         <textarea
           rows={2}
           maxLength={120}
           disabled={!canSetTitle}
-          placeholder={canSetTitle ? undefined : 'Géré par le plugin'}
+          placeholder={canSetTitle ? defaultLabel : 'Géré par le plugin'}
           className="control h-auto resize-none py-1.5"
           value={title}
           onChange={(event) => {
@@ -128,7 +126,7 @@ function KeyForm({ state, discord, lastResult, pageId, position, keyData, dispat
       </label>
 
       <fieldset className="flex min-w-0 flex-col gap-2">
-        <legend className="mb-1.5 text-xs text-muted">Icône</legend>
+        <legend className="field-label mb-1.5">Icône</legend>
         <div className="grid grid-cols-6 gap-1">
           {EMOJIS.map((value) => (
             <button
@@ -136,7 +134,7 @@ function KeyForm({ state, discord, lastResult, pageId, position, keyData, dispat
               type="button"
               aria-label={`Icône ${value}`}
               aria-pressed={emoji === value}
-              className={`grid aspect-square place-items-center rounded-md text-lg hover:bg-raised ${emoji === value ? 'bg-raised ring-1 ring-accent' : ''}`}
+              className={`grid aspect-square place-items-center rounded-lg text-xl hover:bg-raised ${emoji === value ? 'bg-raised ring-2 ring-ink' : ''}`}
               onClick={() => setIcon({ kind: 'emoji', value })}
             >
               {value}
@@ -166,15 +164,12 @@ function KeyForm({ state, discord, lastResult, pageId, position, keyData, dispat
         )}
       </fieldset>
 
-      <label className="flex items-center justify-between">
-        <span className="text-xs text-muted">Couleur de fond</span>
-        <input
-          type="color"
-          className="h-8 w-14 rounded-md border border-line bg-raised p-1"
-          value={keyData.background}
-          onChange={(event) => update({ background: event.target.value })}
-        />
-      </label>
+      <ColorPicker value={keyData.background} onChange={(background) => update({ background })} />
+      <SizePicker
+        grid={state.profile.grid}
+        size={keyData.size ?? { columns: 1, rows: 1 }}
+        onChange={(size) => dispatch({ type: 'key.resize', pageId, position, ...size })}
+      />
 
       <button
         type="button"

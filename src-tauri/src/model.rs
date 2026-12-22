@@ -30,6 +30,29 @@ impl Grid {
     }
 }
 
+/// How many cells a key covers, from its position to the right and down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Size {
+    pub columns: u8,
+    pub rows: u8,
+}
+
+impl Default for Size {
+    fn default() -> Self {
+        Self { columns: 1, rows: 1 }
+    }
+}
+
+impl Size {
+    pub fn is_valid(self) -> bool {
+        (1..=MAX_COLUMNS).contains(&self.columns) && (1..=MAX_ROWS).contains(&self.rows)
+    }
+
+    fn is_one_cell(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// Zero-based, written "column,row". Same coordinates as the Stream Deck SDK.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Position {
@@ -91,6 +114,8 @@ pub struct Key {
     pub title: String,
     pub icon: Icon,
     pub background: String,
+    #[serde(default, skip_serializing_if = "Size::is_one_cell")]
+    pub size: Size,
     pub settings: ActionSettings,
     /// Current state of a plugin action that has several (on / off).
     #[serde(default)]
@@ -109,6 +134,24 @@ pub struct Page {
     #[serde(default)]
     pub parent_id: Option<Uuid>,
     pub keys: BTreeMap<Position, Key>,
+}
+
+impl Key {
+    /// True when both keys, at these positions, would share a cell.
+    pub fn overlaps(&self, at: Position, other: &Key, other_at: Position) -> bool {
+        let meets = |start: u8, length: u8, other: u8, other_length: u8| {
+            u16::from(start) < u16::from(other) + u16::from(other_length)
+                && u16::from(other) < u16::from(start) + u16::from(length)
+        };
+        meets(at.column, self.size.columns, other_at.column, other.size.columns)
+            && meets(at.row, self.size.rows, other_at.row, other.size.rows)
+    }
+
+    /// False when a part of the key would leave the grid.
+    pub fn fits(&self, at: Position, grid: Grid) -> bool {
+        u16::from(at.column) + u16::from(self.size.columns) <= u16::from(grid.columns)
+            && u16::from(at.row) + u16::from(self.size.rows) <= u16::from(grid.rows)
+    }
 }
 
 impl Page {
@@ -211,6 +254,8 @@ pub enum Command {
     KeyAssign { page_id: Uuid, position: Position, action_id: String },
     #[serde(rename = "key.move")]
     KeyMove { page_id: Uuid, from: Position, to: Position },
+    #[serde(rename = "key.resize")]
+    KeyResize { page_id: Uuid, position: Position, columns: u8, rows: u8 },
     #[serde(rename = "key.update")]
     KeyUpdate { page_id: Uuid, position: Position, patch: KeyPatch },
     #[serde(rename = "key.delete")]
@@ -333,13 +378,32 @@ pub struct PluginAction {
     pub has_inspector: bool,
 }
 
-/// What a plugin shows on a key. The user's own title and icon come first.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// The small lamp of a key.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Light {
+    #[default]
+    Off,
+    /// In use: sharing, connected, playing.
+    On,
+    /// Cut: the whole key turns red.
+    Alert,
+}
+
+/// What an action shows on its key. The user's own title and icon come first.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Display {
     pub key_id: Uuid,
     pub title: String,
-    /// Data URL.
+    /// Second line of the built-in actions: "80 %", "Coupé".
+    pub status: String,
+    /// Name of a drawing the interface knows, for the built-in actions.
+    pub symbol: Option<&'static str>,
+    pub light: Light,
+    /// Faded: the state is unknown for now.
+    pub is_dimmed: bool,
+    /// Data URL, for the plugins.
     pub image: Option<Arc<str>>,
     pub show_title: bool,
     /// "top", "middle" or "bottom".
@@ -384,4 +448,5 @@ pub enum DeckInput {
     KeyDown { page_id: Uuid, position: Position },
     KeyUp { page_id: Uuid, position: Position },
     ShowPage { page_id: Uuid },
+    ShowProfile { profile_id: Uuid },
 }

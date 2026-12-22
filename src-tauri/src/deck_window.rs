@@ -4,22 +4,20 @@ use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl, WebviewWindow,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, async_runtime::Mutex,
 };
 
 use crate::{
-    EDITOR,
     core::Core,
     model::{DeckSettings, ScreenChoice},
+    preferences,
     screens::{self, Screen},
     server::DeckServer,
     with_data_folder,
 };
 
 pub const LABEL: &str = "deck";
-/// Tells the editor whether the deck is shown.
-const EVENT: &str = "deck-window";
 const SIZE: LogicalSize<f64> = LogicalSize::new(640.0, 460.0);
 const SMALLEST: LogicalSize<f64> = LogicalSize::new(260.0, 200.0);
 const WATCH: Duration = Duration::from_secs(2);
@@ -38,7 +36,7 @@ pub struct DeckWindow(Mutex<Option<Place>>);
 pub async fn set_open(app: &AppHandle, is_open: bool) -> Result<()> {
     app.state::<Arc<Core>>().edit_settings(|settings| settings.deck.is_open = is_open);
     let result = sync(app).await;
-    let _ = app.emit_to(EDITOR, EVENT, is_open);
+    preferences::publish(app);
     result
 }
 
@@ -86,6 +84,7 @@ async fn sync(app: &AppHandle) -> Result<()> {
         (Some(place), None) => set_place(&build(app).await?, place)?,
     }
     *shown = wanted;
+    preferences::publish(app);
     Ok(())
 }
 

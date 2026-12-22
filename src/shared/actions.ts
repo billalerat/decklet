@@ -3,9 +3,16 @@ export interface ActionDefinition {
   id: string;
   name: string;
   category: string;
-  emoji: string;
+  /** Written on the key while it has no title of its own. */
+  label: string;
+  /** Name of a drawing of `components/glyph.tsx`. */
+  symbol: string;
   background: string;
 }
+
+/** The two plastics of the keys, as in `builtin.rs`. */
+export const BONE = '#d9d5c9';
+export const GRAPHITE = '#24282a';
 
 const SYSTEM = 'Système';
 const NAVIGATION = 'Navigation';
@@ -15,24 +22,24 @@ export const FOLDER_ACTION = 'decklet.nav.folder';
 
 // One action per line: a Rust test compares this list with its own.
 export const BUILTIN_ACTIONS: readonly ActionDefinition[] = [
-  { id: 'decklet.system.run', name: 'Lancer une application', category: SYSTEM, emoji: '🚀', background: '#1e3a5f' },
-  { id: 'decklet.system.openUrl', name: 'Ouvrir une URL', category: SYSTEM, emoji: '🌐', background: '#14532d' },
-  { id: 'decklet.system.keys', name: 'Raccourci / texte', category: SYSTEM, emoji: '⌨️', background: '#3f3f46' },
-  { id: 'decklet.system.http', name: 'Requête HTTP', category: SYSTEM, emoji: '📡', background: '#581c87' },
-  { id: 'decklet.nav.page', name: 'Changer de page', category: NAVIGATION, emoji: '📄', background: '#7c2d12' },
-  { id: 'decklet.nav.folder', name: 'Ouvrir un dossier', category: NAVIGATION, emoji: '📁', background: '#713f12' },
-  { id: 'decklet.nav.back', name: 'Retour', category: NAVIGATION, emoji: '↩️', background: '#27272a' },
-  { id: 'decklet.nav.profile', name: 'Changer de profil', category: NAVIGATION, emoji: '🗂️', background: '#134e4a' },
-  { id: 'decklet.discord.mute', name: 'Couper le micro', category: DISCORD, emoji: '🎙️', background: '#2f3352' },
-  { id: 'decklet.discord.deafen', name: 'Couper le son', category: DISCORD, emoji: '🎧', background: '#2f3352' },
-  { id: 'decklet.discord.channel', name: 'Salon vocal', category: DISCORD, emoji: '📞', background: '#2f3352' },
-  { id: 'decklet.discord.volume', name: 'Volume Discord', category: DISCORD, emoji: '🔊', background: '#2f3352' },
-  { id: 'decklet.discord.voiceMode', name: 'Mode de voix', category: DISCORD, emoji: '📻', background: '#2f3352' },
-  { id: 'decklet.discord.device', name: 'Périphérique audio', category: DISCORD, emoji: '🎚️', background: '#2f3352' },
-  { id: 'decklet.discord.person', name: 'Volume d’une personne', category: DISCORD, emoji: '👤', background: '#2f3352' },
-  { id: 'decklet.discord.screen', name: 'Partager l’écran', category: DISCORD, emoji: '🖥️', background: '#2f3352' },
-  { id: 'decklet.discord.camera', name: 'Caméra', category: DISCORD, emoji: '📷', background: '#2f3352' },
-  { id: 'decklet.discord.sound', name: 'Soundboard', category: DISCORD, emoji: '🎵', background: '#2f3352' },
+  { id: 'decklet.system.run', name: 'Lancer une application', category: SYSTEM, label: 'Lancer', symbol: 'rocket', background: BONE },
+  { id: 'decklet.system.openUrl', name: 'Ouvrir une URL', category: SYSTEM, label: 'Site web', symbol: 'globe', background: BONE },
+  { id: 'decklet.system.keys', name: 'Raccourci / texte', category: SYSTEM, label: 'Raccourci', symbol: 'keyboard', background: BONE },
+  { id: 'decklet.system.http', name: 'Requête HTTP', category: SYSTEM, label: 'Requête', symbol: 'radio-tower', background: BONE },
+  { id: 'decklet.nav.page', name: 'Changer de page', category: NAVIGATION, label: 'Page', symbol: 'file-stack', background: BONE },
+  { id: 'decklet.nav.folder', name: 'Ouvrir un dossier', category: NAVIGATION, label: 'Dossier', symbol: 'folder', background: BONE },
+  { id: 'decklet.nav.back', name: 'Retour', category: NAVIGATION, label: 'Retour', symbol: 'corner-up-left', background: BONE },
+  { id: 'decklet.nav.profile', name: 'Changer de profil', category: NAVIGATION, label: 'Profil', symbol: 'layers', background: BONE },
+  { id: 'decklet.discord.mute', name: 'Couper le micro', category: DISCORD, label: 'Micro', symbol: 'mic', background: GRAPHITE },
+  { id: 'decklet.discord.deafen', name: 'Couper le son', category: DISCORD, label: 'Son', symbol: 'headphones', background: GRAPHITE },
+  { id: 'decklet.discord.channel', name: 'Salon vocal', category: DISCORD, label: 'Salon', symbol: 'phone', background: GRAPHITE },
+  { id: 'decklet.discord.volume', name: 'Volume Discord', category: DISCORD, label: 'Volume', symbol: 'volume-2', background: GRAPHITE },
+  { id: 'decklet.discord.voiceMode', name: 'Mode de voix', category: DISCORD, label: 'Voix', symbol: 'audio-lines', background: GRAPHITE },
+  { id: 'decklet.discord.device', name: 'Périphérique audio', category: DISCORD, label: 'Périphérique', symbol: 'sliders-horizontal', background: GRAPHITE },
+  { id: 'decklet.discord.person', name: 'Volume d’une personne', category: DISCORD, label: 'Personne', symbol: 'user', background: GRAPHITE },
+  { id: 'decklet.discord.screen', name: 'Partager l’écran', category: DISCORD, label: 'Écran', symbol: 'screen-share', background: GRAPHITE },
+  { id: 'decklet.discord.camera', name: 'Caméra', category: DISCORD, label: 'Caméra', symbol: 'video', background: GRAPHITE },
+  { id: 'decklet.discord.sound', name: 'Soundboard', category: DISCORD, label: 'Soundboard', symbol: 'music', background: GRAPHITE },
 ];
 
 /** Mirrors `PluginAction` in `src-tauri/src/model.rs`. Images are data URLs. */
@@ -53,16 +60,14 @@ export interface ListedAction {
   name: string;
   category: string;
   tooltip?: string;
-  emoji?: string;
+  symbol?: string;
   icon?: string | null;
   background: string;
 }
 
-const PLUGIN_BACKGROUND = '#25282c';
-
 export function listActions(pluginActions: readonly PluginAction[]): ListedAction[] {
   const listed = pluginActions.filter((action) => action.isListed);
-  return [...BUILTIN_ACTIONS, ...listed.map((action) => ({ ...action, background: PLUGIN_BACKGROUND }))];
+  return [...BUILTIN_ACTIONS, ...listed.map((action) => ({ ...action, background: GRAPHITE }))];
 }
 
 export const isDiscord = (id: string) => id.startsWith('decklet.discord.');

@@ -62,6 +62,15 @@ prend jamais le focus. Le deck porte la marque `DeckletDeck` : [TouchIsole](docs
 
 Fermer l'éditeur laisse Decklet près de l'horloge. Clic droit sur l'icône, puis **Quitter**, pour tout arrêter.
 
+## Apparence
+
+Look « Console » : touches moulées, voyant d'état, barre latérale avec l'heure, les pages et les profils. L'éditeur montre
+le deck aux proportions de l'écran choisi, avec les mêmes composants (`src/renderer/src/components`).
+
+- `styles.css` mesure tout avec `--u`, un pixel d'un deck de 1024 × 600, et `--k`, un centième d'une case.
+- Une action intégrée décrit sa touche avec un dessin, un voyant (`off`, `on`, `alert`) et une seconde ligne : voir `Display` dans `model.rs`.
+- Une touche peut couvrir plusieurs cases (`size`). Deux touches ne se recouvrent jamais.
+
 ## Plugins Stream Deck
 
 Decklet lance les plugins faits pour le SDK officiel : Node.js (Node 20+ doit être installé), programmes
@@ -111,8 +120,8 @@ Les réglages des actions sont enregistrés en clair, y compris les en-têtes HT
 
 La suite est dans [docs/plan.md](docs/plan.md) :
 
-- [ ] Étape 1 : écran tactile (à valider)
-- [ ] Étape 2 : look « Console »
+- [x] Étape 1 : écran tactile
+- [ ] Étape 2 : look « Console » (à valider)
 - [ ] Étape 3 : bibliothèque d'icônes
 - [ ] Étape 4 : son, musique, état du PC
 - [ ] Étape 5 : touches avancées
@@ -120,4 +129,4 @@ La suite est dans [docs/plan.md](docs/plan.md) :
 
 ## Crédits
 
-Icônes : [Lucide](https://lucide.dev) (licence ISC).
+Icônes : [Lucide](https://lucide.dev) (licence ISC). Police : [Archivo](https://fonts.google.com/specimen/Archivo) (licence OFL 1.1).

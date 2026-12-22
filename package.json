@@ -1,7 +1,7 @@
 {
   "name": "decklet",
   "productName": "Decklet",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Alternative open source, légère et modulaire à Elgato Stream Deck",
   "license": "MIT",
@@ -22,6 +22,7 @@
   "devDependencies": {
     "@dnd-kit/core": "^6.3.1",
     "@elgato/streamdeck": "^3.0.8",
+    "@fontsource-variable/archivo": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^24.19.5",

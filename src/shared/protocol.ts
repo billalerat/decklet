@@ -3,10 +3,17 @@ import type { Command, DeckState, Position } from './model';
 
 export type Outcome = 'ok' | 'alert';
 
-/** What a plugin shows on a key. The user's own title and icon come first. */
+/** What an action shows on its key. The user's own title and icon come first. */
 export interface Display {
   keyId: string;
   title: string;
+  /** Second line of the built-in actions. */
+  status: string;
+  /** Name of a drawing of `components/glyph.tsx`. */
+  symbol: string | null;
+  light: 'off' | 'on' | 'alert';
+  /** The state is unknown for now. */
+  isDimmed: boolean;
   /** Data URL. */
   image: string | null;
   showTitle: boolean;
@@ -74,7 +81,8 @@ export type DeckEvent =
 /** Virtual deck -> core. */
 export type DeckInput =
   | { type: 'keyDown' | 'keyUp'; pageId: string; position: Position }
-  | { type: 'showPage'; pageId: string };
+  | { type: 'showPage'; pageId: string }
+  | { type: 'showProfile'; profileId: string };
 
 export interface ServerInfo {
   lanEnabled: boolean;
@@ -137,8 +145,8 @@ export interface EditorApi {
   getPreferences(): Promise<Preferences>;
   changePreference(change: PreferenceChange): Promise<Preferences>;
   setDeckOpen(open: boolean): Promise<void>;
-  /** Called when the deck is shown or hidden, from anywhere. */
-  onDeckOpen(listener: (isOpen: boolean) => void): () => void;
+  /** Called when they change, from anywhere. */
+  onPreferences(listener: (preferences: Preferences) => void): () => void;
   quit(): Promise<void>;
   openConfigFolder(): Promise<void>;
   onEvent(listener: (event: DeckEvent) => void): () => void;

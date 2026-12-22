@@ -1,15 +1,49 @@
 @import 'tailwindcss';
 
+/* Archivo, OFL-1.1. Only what French and its neighbours need. */
+@font-face {
+  font-family: 'Archivo Variable';
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: block;
+  src: url('@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Archivo Variable';
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: block;
+  src: url('@fontsource-variable/archivo/files/archivo-latin-ext-wdth-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+0300-0332, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0;
+}
+
+/* The editor is the pale plastic of the desk around the dark deck. */
 @theme {
-  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Noto Sans', sans-serif;
-  --color-ground: #121315;
-  --color-panel: #1a1c1f;
-  --color-raised: #25282c;
-  --color-line: #32363b;
-  --color-ink: #eceef0;
-  --color-muted: #9ba1a8;
-  --color-accent: #ff9d4d;
-  --color-danger: #ff7b72;
+  --font-sans: 'Archivo Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --color-ground: #bdbaae;
+  --color-panel: #dedbd0;
+  --color-raised: #f1efe8;
+  --color-line: #c4c0b2;
+  --color-ink: #23262a;
+  --color-muted: #595c5a;
+  --color-accent: #1d6a3b;
+  --color-danger: #a3231b;
+  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* One pixel of a 1024 × 600 deck. Registered, so that it is measured once, on the deck itself. */
+@property --u {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 1px;
+}
+
+/* A hundredth of the shortest side of a cell: a large key writes as small as its neighbours. */
+@property --k {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 1px;
 }
 
 @layer base {
@@ -23,8 +57,18 @@
     color: var(--color-ink);
     font-family: var(--font-sans);
     font-size: 14px;
-    color-scheme: dark;
+    font-weight: 450;
+    -webkit-font-smoothing: antialiased;
+    color-scheme: light;
     user-select: none;
+  }
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(35 38 42 / 0.35) transparent;
   }
   button:not(:disabled),
   select {
@@ -36,85 +80,502 @@
   }
 }
 
+/* ---------- Editor controls ---------- */
+
 @utility control {
-  height: 2rem;
-  border-radius: 6px;
-  border: 1px solid var(--color-line);
+  height: 2.25rem;
+  border-radius: 8px;
   background: var(--color-raised);
-  padding-inline: 0.625rem;
+  padding-inline: 0.75rem;
   color: var(--color-ink);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 1px rgb(35 38 42 / 0.1),
+    0 1px 1px rgb(35 38 42 / 0.14);
+  transition: box-shadow 120ms ease;
   &:hover:not(:disabled) {
-    border-color: #4b5158;
+    box-shadow:
+      inset 0 1px 0 #fff,
+      0 0 0 1px rgb(35 38 42 / 0.3),
+      0 1px 2px rgb(35 38 42 / 0.2);
   }
   &:disabled {
     opacity: 0.45;
+  }
+  &::placeholder {
+    color: #666863;
+  }
+  &:is(button) {
+    font-weight: 560;
+    white-space: nowrap;
+  }
+  &:is(button):active:not(:disabled) {
+    translate: 0 1px;
+    box-shadow:
+      inset 0 1px 2px rgb(35 38 42 / 0.22),
+      0 0 0 1px rgb(35 38 42 / 0.2);
+  }
+}
+
+/* The one action of a view that matters most. */
+@utility control-strong {
+  background: var(--color-ink);
+  color: #f1efe8;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 1px 2px rgb(35 38 42 / 0.4);
+  &:hover:not(:disabled) {
+    background: #33373c;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.18),
+      0 1px 3px rgb(35 38 42 / 0.5);
   }
 }
 
 @utility icon-button {
   display: inline-grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: 2.25rem;
+  height: 2.25rem;
   flex-shrink: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--color-muted);
   &:hover:not(:disabled) {
     background: var(--color-raised);
     color: var(--color-ink);
+  }
+  &:active:not(:disabled) {
+    translate: 0 1px;
   }
   &:disabled {
     opacity: 0.35;
   }
 }
 
-/* Text and emoji scale with the key itself, from phone to desktop. */
-@utility key-face {
-  container-type: size;
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  border-radius: 14%;
+/* A small key, next to the name of an action. */
+@utility chip {
+  background: linear-gradient(#34393c, #24282a);
+  color: #f0eee6;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    0 2px 0 #131516;
 }
 
-/* The pages side by side. `--drag` follows the finger. */
-@utility deck-strip {
-  --page: 0;
-  --drag: 0px;
-  transform: translateX(calc(var(--page) * -100% + var(--drag)));
-  transition:
-    transform 240ms cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 150ms ease;
-  will-change: transform;
+/* A piece of the plastic of a key. */
+@utility color-swatch {
+  height: 1.75rem;
+  border-radius: 7px;
+  background: linear-gradient(color-mix(in oklab, var(--cap), white 8%), var(--cap));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    0 3px 0 color-mix(in oklab, var(--cap), black 40%);
+  &:active {
+    translate: 0 2px;
+    box-shadow: 0 1px 0 color-mix(in oklab, var(--cap), black 40%);
+  }
+  &:is([aria-pressed='true'], [data-chosen='true']) {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
 }
 
-/* The answer to a finger must be instant; only the release is animated. */
-@utility deck-key {
-  transition:
-    transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
-    filter 140ms ease-out;
-  &[data-pressed='true'] {
-    transform: scale(0.94);
-    filter: brightness(1.35);
+@utility field-label {
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--color-muted);
+}
+
+/* ---------- The deck, the same in its window and in the editor ---------- */
+
+@layer components {
+  .deck-scale {
+    container-type: size;
+    width: 100%;
+    height: 100%;
+  }
+
+  .deck {
+    --u: min(100cqw / 1024, 100cqh / 600);
+    --gap: calc(15 * var(--u));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) calc(96 * var(--u));
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(#454c4f, #33383b);
+    color: #f0eee6;
+    color-scheme: dark;
+    font-size: calc(18 * var(--u));
+  }
+
+  /* Without the strip on the right: the small pages of the editor. */
+  .deck-bare {
+    --u: min(100cqw / 928, 100cqh / 600);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Pages side by side. `--drag` follows the finger. */
+  .deck-window {
+    position: relative;
+    overflow: hidden;
+  }
+  .deck-strip {
+    --drag: 0px;
+    position: absolute;
+    inset: 0;
+    transform: translateX(calc(var(--page, 0) * -100% + var(--drag)));
+    transition: transform 240ms var(--ease-out-quint);
+    will-change: transform;
+  }
+  .deck-page {
+    position: absolute;
+    inset: 0;
+    container-type: size;
+    display: grid;
+    place-items: center;
+    padding: calc(18 * var(--u)) calc(18 * var(--u)) calc(24 * var(--u));
+  }
+  /* Keys fill the screen, but never become long planks. */
+  .key-grid {
+    --w: calc((100cqw - (var(--columns) - 1) * var(--gap)) / var(--columns));
+    --h: calc((100cqh - (var(--rows) - 1) * var(--gap)) / var(--rows));
+    --k: calc(min(var(--w), var(--h)) / 100);
+    display: grid;
+    gap: var(--gap);
+    grid-template-columns: repeat(var(--columns), min(var(--w), 1.4 * var(--h)));
+    grid-template-rows: repeat(var(--rows), min(var(--h), 1.4 * var(--w)));
+  }
+
+  /* Where a key could be. */
+  .slot {
+    display: grid;
+    place-items: center;
+    border-radius: calc(13 * var(--u));
+    background: rgb(0 0 0 / 0.13);
+    box-shadow:
+      inset 0 calc(2 * var(--u)) calc(5 * var(--u)) rgb(0 0 0 / 0.4),
+      0 calc(1.5 * var(--u)) 0 rgb(255 255 255 / 0.07);
+  }
+
+  /* In the editor, a cell can be chosen, dragged, and dropped on. */
+  .deck-cell {
+    min-width: 0;
+    min-height: 0;
+    border-radius: calc(13 * var(--u));
+  }
+  .deck-cell:is([aria-pressed='true'], [data-over='true'], :focus-visible) {
+    outline: calc(5 * var(--u)) solid #5dea8c;
+    outline-offset: calc(4 * var(--u));
+  }
+  .slot-plus {
+    width: 24%;
+    height: 24%;
+    color: #f0eee6;
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  .deck-cell:is(:hover, [aria-pressed='true']) .slot-plus {
+    opacity: 0.55;
+  }
+  .page-thumbnail {
+    width: 7.75rem;
+    aspect-ratio: 928 / 600;
+    overflow: hidden;
+    border-radius: 5px;
+    box-shadow: 0 0 0 1px rgb(35 38 42 / 0.4);
+    transition: box-shadow 120ms ease;
+  }
+  .page-thumbnail:hover {
+    box-shadow: 0 0 0 2px rgb(35 38 42 / 0.45);
+  }
+  .page-thumbnail[aria-current='page'] {
+    box-shadow:
+      0 0 0 2px var(--color-panel),
+      0 0 0 4px var(--color-ink);
+  }
+
+  /* ---------- A moulded key ---------- */
+
+  .cap {
+    --depth: calc(6 * var(--u));
+    --edge: color-mix(in oklab, var(--cap), black 45%);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 100%;
+    padding: calc(12 * var(--u)) calc(9 * var(--u)) calc(11 * var(--u));
+    border-radius: calc(13 * var(--u));
+    background: linear-gradient(color-mix(in oklab, var(--cap), white 8%), var(--cap));
+    color: #f0eee6;
+    text-align: center;
+    box-shadow:
+      inset 0 calc(1.5 * var(--u)) 0 rgb(255 255 255 / 0.17),
+      inset 0 calc(-1 * var(--u)) 0 rgb(0 0 0 / 0.3),
+      0 var(--depth) 0 var(--edge),
+      0 calc(11 * var(--u)) calc(12 * var(--u)) rgb(0 0 0 / 0.4);
+    transition:
+      transform 130ms var(--ease-out-quint),
+      box-shadow 130ms var(--ease-out-quint);
+  }
+  .cap[data-tone='pale'] {
+    --edge: color-mix(in oklab, var(--cap), black 32%);
+    color: #23262a;
+  }
+  .cap[data-light='alert'] {
+    --cap: #b8281f !important;
+    --edge: #6b120d;
+    color: #fff;
+  }
+  /* The answer to a finger is instant; only the release is animated. */
+  .cap[data-pressed='true'] {
+    transform: translateY(calc(5 * var(--u)));
+    box-shadow:
+      inset 0 calc(1.5 * var(--u)) 0 rgb(255 255 255 / 0.1),
+      inset 0 calc(-1 * var(--u)) 0 rgb(0 0 0 / 0.3),
+      0 calc(1 * var(--u)) 0 var(--edge),
+      0 calc(2 * var(--u)) calc(3 * var(--u)) rgb(0 0 0 / 0.5);
     transition-duration: 0s;
   }
-}
 
-@utility deck-arrow {
-  display: grid;
-  place-items: center;
-  width: 4rem;
-  height: 100%;
-  border-radius: 10px;
-  color: var(--color-muted);
-  &:active:not(:disabled) {
-    background: var(--color-raised);
-    color: var(--color-ink);
+  .cap-lamp {
+    flex: none;
+    width: calc(20 * var(--k));
+    height: calc(3.6 * var(--k));
+    border-radius: 99px;
+    background: #0d0f10;
+    box-shadow:
+      inset 0 1px 1px #000,
+      0 1px 0 rgb(255 255 255 / 0.12);
   }
-  &:disabled {
-    opacity: 0.3;
+  .cap[data-tone='pale'] .cap-lamp {
+    background: #9b968a;
+    box-shadow:
+      inset 0 1px 1px rgb(0 0 0 / 0.4),
+      0 1px 0 rgb(255 255 255 / 0.6);
+  }
+  .cap[data-light='on'] .cap-lamp,
+  .cap .cap-lamp[data-outcome='ok'] {
+    background: #5dea8c;
+    box-shadow:
+      0 0 calc(10 * var(--u)) calc(1 * var(--u)) rgb(80 235 140 / 0.75),
+      inset 0 1px 0 #d5ffe2;
+  }
+  .cap[data-light='alert'] .cap-lamp {
+    background: #ffd9d2;
+    box-shadow: 0 0 calc(10 * var(--u)) calc(1 * var(--u)) rgb(255 170 150 / 0.8);
+  }
+  .cap .cap-lamp[data-outcome='alert'] {
+    background: #ffb53d;
+    box-shadow:
+      0 0 calc(10 * var(--u)) calc(1 * var(--u)) rgb(255 181 61 / 0.8),
+      inset 0 1px 0 #ffe7bd;
+  }
+  .cap-lamp-over {
+    position: absolute;
+    top: calc(4 * var(--u));
+    z-index: 1;
+  }
+
+  .cap-drawing {
+    display: grid;
+    place-items: center;
+    flex: 1;
+    min-height: 0;
+    font-size: calc(35 * var(--k));
+    line-height: 1;
+  }
+  .cap-emoji {
+    font-size: 0.86em;
+  }
+  .cap-text {
+    display: grid;
+    max-width: 100%;
+    line-height: 1.1;
+  }
+  .cap-title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    /* Room for the accents of capitals. */
+    padding-top: 0.12em;
+    /* On a crowded grid, still large enough for a small screen. */
+    font-size: max(11.2 * var(--k), 12.5 * var(--u));
+    font-weight: 620;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+  .cap-status {
+    overflow: hidden;
+    font-size: max(9.2 * var(--k), 11 * var(--u));
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.8;
+  }
+  .cap-value {
+    margin: auto;
+    font-size: calc(34 * var(--k));
+    font-weight: 620;
+    font-variant-numeric: tabular-nums;
+  }
+  .cap[data-dimmed='true'] :is(.cap-drawing, .cap-text) {
+    opacity: 0.45;
+  }
+
+  /* A picture is a little screen set in the key. */
+  .cap-screen {
+    position: absolute;
+    inset: calc(6 * var(--u));
+    overflow: hidden;
+    border-radius: calc(7 * var(--u));
+    background: #14180f;
+    outline: 1px solid rgb(255 255 255 / 0.1);
+    outline-offset: -1px;
+  }
+  .cap-screen-title {
+    position: absolute;
+    inset-inline: 5%;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    font-size: calc(13 * var(--k));
+    font-weight: 620;
+    line-height: 1.12;
+    white-space: pre-line;
+    text-shadow:
+      0 1px 2px #000,
+      0 0 4px #000;
+  }
+  .cap-screen-title[data-place='top'] {
+    top: 5%;
+  }
+  .cap-screen-title[data-place='middle'] {
+    top: 50%;
+    translate: 0 -50%;
+  }
+  /* A counter or a clock is the subject of the key. */
+  .cap-screen-title[data-place='middle'][data-short='true'] {
+    font-size: calc(30 * var(--k));
+  }
+  .cap-screen-title[data-place='bottom'] {
+    bottom: 5%;
+  }
+  .cap-screen-outcome {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgb(0 0 0 / 0.55);
+    font-size: calc(46 * var(--k));
+    color: #5dea8c;
+  }
+  .cap-screen-outcome[data-outcome='alert'] {
+    color: #ffb53d;
+  }
+
+  /* ---------- The strip on the right: time, pages, profiles ---------- */
+
+  .rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(10 * var(--u));
+    min-height: 0;
+    /* A layer of its own: without it, Windows draws the edges of its text in colour. */
+    will-change: transform;
+    padding: calc(20 * var(--u)) 0 calc(18 * var(--u));
+    border-left: calc(1.5 * var(--u)) solid rgb(0 0 0 / 0.3);
+    box-shadow: inset calc(1.5 * var(--u)) 0 0 rgb(255 255 255 / 0.07);
+  }
+  .rail-clock {
+    padding: calc(9 * var(--u)) calc(8 * var(--u));
+    border-radius: calc(6 * var(--u));
+    background: #11160f;
+    color: #cfe8b4;
+    font-size: calc(22 * var(--u));
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    box-shadow:
+      inset 0 calc(2 * var(--u)) calc(4 * var(--u)) #000,
+      0 1px 0 rgb(255 255 255 / 0.14);
+  }
+  .rail-pages {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    width: 100%;
+    min-height: 0;
+  }
+  .rail-button {
+    display: grid;
+    place-items: center;
+    flex: 0 1 calc(66 * var(--u));
+    width: 100%;
+    min-height: 0;
+    color: #c9ccc9;
+    font-size: calc(23 * var(--u));
+    font-weight: 620;
+    font-variant-numeric: tabular-nums;
+  }
+  .rail-button > span {
+    display: grid;
+    place-items: center;
+    height: min(100%, calc(58 * var(--u)));
+    aspect-ratio: 1;
+    border-radius: 50%;
+  }
+  .rail-button:active > span {
+    background: rgb(255 255 255 / 0.14);
+  }
+  .rail-button[aria-current='page'] > span {
+    background: #5dea8c;
+    color: #11160f;
+    box-shadow: 0 0 calc(16 * var(--u)) rgb(80 235 140 / 0.4);
+  }
+
+  /* Profiles, over the keys. */
+  .drawer {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: calc(104 * var(--u));
+    align-content: center;
+    gap: var(--gap);
+    overflow-y: auto;
+    padding: calc(30 * var(--u));
+    background: rgb(35 39 41 / 0.94);
+    transition: opacity 140ms ease;
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  .drawer-item {
+    padding: 0 calc(24 * var(--u));
+    border-radius: calc(13 * var(--u));
+    background: #24282a;
+    font-size: calc(23 * var(--u));
+    font-weight: 620;
+    text-align: left;
+    box-shadow:
+      inset 0 calc(1.5 * var(--u)) 0 rgb(255 255 255 / 0.17),
+      0 calc(6 * var(--u)) 0 #131516;
+  }
+  .drawer-item:active {
+    translate: 0 calc(5 * var(--u));
+    box-shadow: 0 calc(1 * var(--u)) 0 #131516;
+  }
+  .drawer-item[aria-current='true'] {
+    background: #5dea8c;
+    color: #11160f;
+    box-shadow: 0 calc(6 * var(--u)) 0 #2d8a4e;
   }
 }
 

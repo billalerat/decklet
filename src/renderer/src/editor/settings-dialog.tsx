@@ -1,10 +1,11 @@
 import { FolderOpen, Power, Smartphone } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { PreferenceChange, Preferences, Screen } from '@shared/protocol';
 import { api, errorMessage } from './api';
 
 interface Props {
-  isDeckOpen: boolean;
+  preferences: Preferences | null;
+  onChange: (preferences: Preferences) => void;
   onOpenLan: () => void;
   onClose: () => void;
   onError: (message: string) => void;
@@ -17,25 +18,23 @@ const describe = (screen: Screen) => {
   return `${screen.name} (${details.join(', ')})`;
 };
 
-export function SettingsDialog({ isDeckOpen, onOpenLan, onClose, onError }: Props) {
+export function SettingsDialog({ preferences, onChange, onOpenLan, onClose, onError }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [preferences, setPreferences] = useState<Preferences | null>(null);
 
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
-    api.getPreferences().then(setPreferences, (reason: unknown) => onError(errorMessage(reason)));
     return () => dialog?.close();
-  }, [onError]);
+  }, []);
 
   const change = (value: PreferenceChange) =>
-    api.changePreference(value).then(setPreferences, (reason: unknown) => {
+    api.changePreference(value).then(onChange, (reason: unknown) => {
       onError(errorMessage(reason));
-      return api.getPreferences().then(setPreferences);
+      return api.getPreferences().then(onChange);
     });
   /** The box answers at once, and goes back if the app refuses. */
   const toggle = (type: 'keepRunning' | 'startsWithWindows') => (value: boolean) => {
-    setPreferences((current) => current && { ...current, [type]: value });
+    if (preferences) onChange({ ...preferences, [type]: value });
     void change({ type, value });
   };
 
@@ -53,7 +52,7 @@ export function SettingsDialog({ isDeckOpen, onOpenLan, onClose, onError }: Prop
       <h2 className="text-base font-semibold">Réglages</h2>
 
       <label className="mt-4 flex flex-col gap-1.5">
-        <span className="text-xs text-muted">Écran du deck</span>
+        <span className="field-label">Écran du deck</span>
         <select
           className="control"
           disabled={!preferences}
@@ -68,8 +67,8 @@ export function SettingsDialog({ isDeckOpen, onOpenLan, onClose, onError }: Prop
       <p className="mt-2 text-xs leading-relaxed text-muted">
         Sur un écran, le deck prend toute la place. S’il est affiché quand Decklet se ferme, il revient au prochain démarrage.
       </p>
-      <button className="control mt-3" onClick={() => void api.setDeckOpen(!isDeckOpen).catch((reason: unknown) => onError(errorMessage(reason)))}>
-        {isDeckOpen ? 'Masquer le deck' : 'Afficher le deck'}
+      <button className="control mt-3" onClick={() => void api.setDeckOpen(!preferences?.isDeckOpen).catch((reason: unknown) => onError(errorMessage(reason)))}>
+        {preferences?.isDeckOpen ? 'Masquer le deck' : 'Afficher le deck'}
       </button>
 
       <hr className="my-5 border-line" />

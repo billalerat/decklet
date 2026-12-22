@@ -1,6 +1,7 @@
 import { MonitorSmartphone, Pencil, Plus, Puzzle, Settings, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { GRID_LIMITS, type DeckState } from '@shared/model';
+import { useState } from 'react';
+import type { DeckState } from '@shared/model';
+import type { Preferences } from '@shared/protocol';
 import { api, errorMessage, type Dispatch } from './api';
 import { ConfirmDialog } from './confirm-dialog';
 import { EditableName } from './editable-name';
@@ -10,27 +11,20 @@ import { SettingsDialog } from './settings-dialog';
 
 interface Props {
   state: DeckState;
+  preferences: Preferences | null;
   dispatch: Dispatch;
+  onPreferences: (preferences: Preferences) => void;
   onError: (message: string) => void;
 }
 
-const range = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
-const COLUMNS = range(GRID_LIMITS.minColumns, GRID_LIMITS.maxColumns);
-const ROWS = range(GRID_LIMITS.minRows, GRID_LIMITS.maxRows);
-
-export function TopBar({ state, dispatch, onError }: Props) {
+export function TopBar({ state, preferences, dispatch, onPreferences, onError }: Props) {
   const [mode, setMode] = useState<'idle' | 'creating' | 'renaming' | 'deleting' | 'lan' | 'plugins' | 'settings'>('idle');
-  const [isDeckOpen, setIsDeckOpen] = useState(false);
   const { profile, profiles } = state;
   const idle = () => setMode('idle');
-
-  useEffect(() => {
-    void api.getPreferences().then((preferences) => setIsDeckOpen(preferences.isDeckOpen));
-    return api.onDeckOpen(setIsDeckOpen);
-  }, []);
+  const isDeckOpen = preferences?.isDeckOpen ?? false;
 
   return (
-    <header className="flex items-center gap-1 border-b border-line bg-panel px-3 py-2">
+    <header className="col-span-3 flex h-14 items-center gap-1 bg-panel px-3 shadow-[0_1px_0_rgb(35_38_42/0.14)]">
       {mode === 'creating' || mode === 'renaming' ? (
         <EditableName
           key={mode}
@@ -49,7 +43,7 @@ export function TopBar({ state, dispatch, onError }: Props) {
       ) : (
         <select
           aria-label="Profil"
-          className="control w-40"
+          className="control w-56 font-semibold"
           value={profile.id}
           onChange={(event) => dispatch({ type: 'profile.activate', profileId: event.target.value })}
         >
@@ -58,11 +52,11 @@ export function TopBar({ state, dispatch, onError }: Props) {
           ))}
         </select>
       )}
-      <button className="icon-button" aria-label="Nouveau profil" title="Nouveau profil" onClick={() => setMode('creating')}>
-        <Plus size={16} />
+      <button className="icon-button ml-1" aria-label="Nouveau profil" title="Nouveau profil" onClick={() => setMode('creating')}>
+        <Plus size={18} />
       </button>
       <button className="icon-button" aria-label="Renommer le profil" title="Renommer le profil" onClick={() => setMode('renaming')}>
-        <Pencil size={15} />
+        <Pencil size={16} />
       </button>
       <button
         className="icon-button"
@@ -71,49 +65,33 @@ export function TopBar({ state, dispatch, onError }: Props) {
         disabled={profiles.length < 2}
         onClick={() => setMode('deleting')}
       >
-        <Trash2 size={15} />
+        <Trash2 size={16} />
       </button>
 
-      <div className="mx-3 h-5 w-px bg-line" />
-
-      <span className="text-muted">Grille</span>
-      <select
-        aria-label="Colonnes"
-        className="control ml-1"
-        value={profile.grid.columns}
-        onChange={(event) => dispatch({ type: 'grid.resize', columns: Number(event.target.value) })}
-      >
-        {COLUMNS.map((n) => <option key={n}>{n}</option>)}
-      </select>
-      <span className="text-muted">×</span>
-      <select
-        aria-label="Lignes"
-        className="control"
-        value={profile.grid.rows}
-        onChange={(event) => dispatch({ type: 'grid.resize', rows: Number(event.target.value) })}
-      >
-        {ROWS.map((n) => <option key={n}>{n}</option>)}
-      </select>
-
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex items-center gap-2">
         <button className="control flex items-center gap-2" onClick={() => setMode('plugins')}>
-          <Puzzle size={15} /> Plugins
+          <Puzzle size={16} /> Plugins
         </button>
         <button className="control flex items-center gap-2" onClick={() => setMode('settings')}>
-          <Settings size={15} /> Réglages
+          <Settings size={16} /> Réglages
         </button>
         <button
-          className="control flex items-center gap-2"
-          aria-pressed={isDeckOpen}
+          className="control control-strong flex items-center gap-2"
           onClick={() => void api.setDeckOpen(!isDeckOpen).catch((reason: unknown) => onError(errorMessage(reason)))}
         >
-          <MonitorSmartphone size={15} /> {isDeckOpen ? 'Masquer le deck' : 'Afficher le deck'}
+          <MonitorSmartphone size={16} /> {isDeckOpen ? 'Masquer le deck' : 'Afficher le deck'}
         </button>
       </div>
 
       {mode === 'plugins' && <PluginsDialog onClose={idle} />}
       {mode === 'settings' && (
-        <SettingsDialog isDeckOpen={isDeckOpen} onOpenLan={() => setMode('lan')} onClose={idle} onError={onError} />
+        <SettingsDialog
+          preferences={preferences}
+          onChange={onPreferences}
+          onOpenLan={() => setMode('lan')}
+          onClose={idle}
+          onError={onError}
+        />
       )}
       {mode === 'lan' && <LanDialog onClose={idle} onError={onError} />}
       {mode === 'deleting' && (

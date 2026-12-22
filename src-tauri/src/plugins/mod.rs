@@ -850,6 +850,7 @@ impl Inner {
             show_title: state.show_title,
             title_alignment: state.alignment.clone(),
             title_color: state.color.clone(),
+            ..Display::default()
         })
     }
 }

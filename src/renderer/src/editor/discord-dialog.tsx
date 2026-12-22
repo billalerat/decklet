@@ -77,7 +77,7 @@ export function DiscordDialog({ discord, onClose }: Props) {
                 <li>active <strong>Client public</strong> (Public Client) ;</li>
                 <li>
                   dans <strong>Redirections</strong>, clique sur <strong>Ajouter Redirect</strong> et écris{' '}
-                  <code className="rounded bg-ground px-1.5 py-0.5 text-xs select-text">{REDIRECT}</code> ;
+                  <code className="rounded bg-raised px-1.5 py-0.5 text-xs select-text">{REDIRECT}</code> ;
                 </li>
                 <li>enregistre les modifications avec le bouton qui apparaît en bas de la page.</li>
               </ul>

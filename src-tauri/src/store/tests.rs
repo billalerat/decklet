@@ -98,8 +98,61 @@ fn replacing_an_action_keeps_the_look_but_not_the_settings() {
     store.dispatch(Command::KeyUpdate { page_id: store.active_page_id(), position: at(0, 0), patch }).unwrap();
     store.assign(at(0, 0), OPEN_URL);
     let key = store.key_at(at(0, 0)).unwrap();
-    assert_eq!((key.title.as_str(), key.background.as_str()), ("OBS", "#14532d"));
+    assert_eq!((key.title.as_str(), key.background.as_str()), ("OBS", BONE));
     assert_eq!(key.settings, actions::default_settings(OPEN_URL));
+}
+
+#[test]
+fn large_keys_never_overlap() {
+    let (folder, mut store) = new_store();
+    let page_id = store.active_page_id();
+    let resize = |position, columns, rows| Command::KeyResize { page_id, position, columns, rows };
+    store.assign(at(0, 0), RUN);
+    store.assign(at(2, 0), OPEN_URL);
+    store.assign(at(4, 2), KEYS);
+
+    assert!(store.dispatch(resize(at(0, 0), 3, 1)).is_err(), "the neighbour is in the way");
+    assert!(store.dispatch(resize(at(4, 2), 2, 1)).is_err(), "outside the grid");
+    assert!(store.dispatch(resize(at(0, 0), 0, 1)).is_err());
+    store.dispatch(resize(at(0, 0), 2, 2)).unwrap();
+    let assign = Command::KeyAssign { page_id, position: at(1, 1), action_id: RUN.into() };
+    assert!(store.dispatch(assign).is_err(), "covered by the large key");
+
+    // Swapping needs room for both.
+    assert!(store.dispatch(Command::KeyMove { page_id, from: at(4, 2), to: at(1, 1) }).is_err());
+    store.shift(at(0, 0), at(3, 0));
+    assert!(store.key_at(at(3, 0)).is_some_and(|key| key.action_id == RUN), "slides over free cells");
+    store.dispatch(Command::KeyDelete { page_id, position: at(4, 2) }).unwrap();
+    store.shift(at(3, 0), at(4, 2));
+    assert!(store.key_at(at(3, 1)).is_some_and(|key| key.action_id == RUN), "slides back inside the grid");
+    assert!(store.dispatch(Command::KeyMove { page_id, from: at(2, 0), to: at(3, 1) }).is_err(), "they would still overlap");
+    store.shift(at(2, 0), at(0, 0));
+    store.shift(at(3, 1), at(0, 0));
+    assert!(store.key_at(at(0, 0)).is_some_and(|key| key.action_id == RUN), "swaps when both have room");
+    assert!(store.key_at(at(3, 1)).is_some_and(|key| key.action_id == OPEN_URL));
+
+    store.flush().unwrap();
+    assert_eq!(open(&folder).state(), store.state());
+}
+
+#[test]
+fn repairs_overlaps_and_old_colours() {
+    let (folder, mut store) = new_store();
+    store.assign(at(0, 0), RUN);
+    store.assign(at(1, 0), DISCORD_MUTE);
+    store.flush().unwrap();
+    let path = folder.path().join("profiles").join(format!("{}.json", store.active_profile().id));
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let keys = &mut saved["pages"][0]["keys"];
+    keys["0,0"]["size"] = json!({ "columns": 2, "rows": 1 });
+    keys["0,0"]["background"] = json!("#123456");
+    keys["1,0"]["background"] = json!("#2f3352");
+    fs::write(&path, saved.to_string()).unwrap();
+
+    let store = open(&folder);
+    let (first, second) = (store.key_at(at(0, 0)).unwrap(), store.key_at(at(1, 0)).unwrap());
+    assert_eq!((first.size, first.background.as_str()), (Size::default(), "#123456"));
+    assert_eq!(second.background, GRAPHITE);
 }
 
 #[test]

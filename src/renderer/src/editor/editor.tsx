@@ -5,7 +5,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ListedAction } from '@shared/actions';
 import { activePage, folderPage, isInsideGrid, type Command, type DeckState, type Key } from '@shared/model';
-import type { DiscordState, Outcome } from '@shared/protocol';
+import type { DiscordState, Outcome, Preferences } from '@shared/protocol';
 import { KeyFace } from '../components/key-face';
 import { ActionIcon } from '../components/action-icon';
 import { PresentationContext, usePresentationState } from '../components/use-presentation';
@@ -15,8 +15,11 @@ import { api, editorImageUrl, errorMessage, type Dispatch } from './api';
 import { ConfirmDialog } from './confirm-dialog';
 import { GridView } from './grid-view';
 import { Inspector } from './inspector';
-import { PageTabs } from './page-tabs';
+import { PageStrip } from './page-strip';
 import { TopBar } from './top-bar';
+
+/** The user's touch screen, until the deck has a screen of its own. */
+const DEFAULT_SCREEN = { width: 1024, height: 600 };
 
 export type DragSource = { kind: 'action'; action: ListedAction } | { kind: 'key'; position: string; keyData: Key };
 
@@ -27,6 +30,7 @@ export function Editor() {
   const [state, setState] = useState<DeckState | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [discord, setDiscord] = useState<DiscordState | null>(null);
+  const [preferences, setPreferences] = useState<Preferences | null>(null);
   const [dragged, setDragged] = useState<DragSource | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pressed, setPressed] = useState<ReadonlySet<string>>(new Set());
@@ -66,8 +70,12 @@ export function Editor() {
           });
       }
     });
-    Promise.all([api.getDiscord().then(setDiscord), api.getPresentation().then(reset), api.getState().then(setState)]).catch( (reason: unknown) => setError(errorMessage(reason)));
-    return unsubscribe;
+    const unsubscribePreferences = api.onPreferences(setPreferences);
+    Promise.all([api.getPreferences().then(setPreferences), api.getDiscord().then(setDiscord), api.getPresentation().then(reset), api.getState().then(setState)]).catch((reason: unknown) => setError(errorMessage(reason)));
+    return () => {
+      unsubscribe();
+      unsubscribePreferences();
+    };
   }, [showFeedback, receive, reset]);
 
   useEffect(() => {
@@ -96,6 +104,7 @@ export function Editor() {
   const selection = selected && isInsideGrid(selected, grid) ? selected : null;
   const selectedKey = selection ? page.keys[selection] : undefined;
   selectedKeyId.current = selectedKey?.id;
+  const screen = preferences?.screens.find(({ id }) => id === preferences.deckScreen?.id) ?? DEFAULT_SCREEN;
 
   const dispatch: Dispatch = (command) => {
     if (command.type === 'key.assign' || command.type === 'key.delete') {
@@ -131,46 +140,46 @@ export function Editor() {
         onDragCancel={() => setDragged(null)}
         onDragEnd={onDragEnd}
       >
-        <div className="flex h-full flex-col">
-          <TopBar state={state} dispatch={dispatch} onError={setError} />
-          <div className="flex min-h-0 flex-1">
-            <ActionPalette
-              canPlace={selection !== null && !selectedKey}
-              onPlace={(actionId) => selection && assign(selection, actionId)}
-            />
-            <main className="flex min-w-0 flex-1 flex-col">
-              <GridView
-                grid={grid}
-                page={page}
-                selected={selection}
-                pressed={pressed}
-                feedback={feedback}
-                onSelect={setSelected}
-                onDelete={(position) => dispatch({ type: 'key.delete', pageId: page.id, position })}
-              />
-              <PageTabs pages={pages} active={page} dispatch={dispatch} />
-            </main>
-            <Inspector
-              key={selectedKey?.id ?? 'none'}
+        <div className="grid h-full grid-cols-[17rem_minmax(0,1fr)_24rem] grid-rows-[auto_minmax(0,1fr)]">
+          <TopBar state={state} preferences={preferences} dispatch={dispatch} onPreferences={setPreferences} onError={setError} />
+          <ActionPalette
+            canPlace={selection !== null && !selectedKey}
+            onPlace={(actionId) => selection && assign(selection, actionId)}
+          />
+          <main className="flex min-h-0 min-w-0 flex-col">
+            <GridView
               state={state}
-              discord={discord}
-              pageId={page.id}
-              position={selection}
-              keyData={selectedKey}
-              lastResult={lastResult?.keyId === selectedKey?.id ? lastResult : null}
+              page={page}
+              screen={screen}
+              selected={selection}
+              pressed={pressed}
+              feedback={feedback}
               dispatch={dispatch}
-              onError={setError}
+              onSelect={setSelected}
+              onDelete={(position) => dispatch({ type: 'key.delete', pageId: page.id, position })}
             />
-          </div>
+            <PageStrip pages={pages} grid={grid} active={page} dispatch={dispatch} />
+          </main>
+          <Inspector
+            key={selectedKey?.id ?? 'none'}
+            state={state}
+            discord={discord}
+            pageId={page.id}
+            position={selection}
+            keyData={selectedKey}
+            lastResult={lastResult?.keyId === selectedKey?.id ? lastResult : null}
+            dispatch={dispatch}
+            onError={setError}
+          />
         </div>
 
         <DragOverlay dropAnimation={null}>
           {dragged && (
-            <div className="size-20 cursor-grabbing opacity-90 drop-shadow-2xl">
+            <div className="size-24 cursor-grabbing opacity-95" style={{ '--u': '0.55px', '--k': '0.96px' }}>
               {dragged.kind === 'key' ? (
                 <KeyFace keyData={dragged.keyData} imageUrl={editorImageUrl} />
               ) : (
-                <ActionIcon action={dragged.action} className="size-full rounded-[14%] text-4xl" />
+                <ActionIcon action={dragged.action} className="size-20 rounded-xl text-4xl" />
               )}
             </div>
           )}

@@ -17,6 +17,7 @@ import { build } from 'vite';
 const exe = process.env.DECKLET_EXE ?? resolve(import.meta.dirname, '../../src-tauri/target/debug/decklet.exe');
 const fixtures = resolve(import.meta.dirname, 'fixtures');
 const shots = process.env.SHOTS;
+const isOnPage = (deck, name) => deck.getByRole('button', { name, exact: true }).getAttribute('aria-current').then((value) => value === 'page', () => false);
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function until(label, check, timeout = 5000) {
@@ -217,7 +218,9 @@ const scenarios = {
 
   async discord({ session, editor, place, openDeck, step }) {
     const { discord } = session;
-    const icon = (page, name) => page.getByRole('button', { name }).locator('img').first().getAttribute('src');
+    /** Lamp and second line of a key. */
+    const icon = (page, name) =>
+      page.getByRole('button', { name }).locator('.cap').evaluate((cap) => `${cap.dataset.light} ${cap.querySelector('[data-status]')?.textContent}`);
 
     await place('0,0', 'Couper le micro');
     const deck = await openDeck();
@@ -244,7 +247,7 @@ const scenarios = {
     step('micro : l’icône suit Decklet et Discord');
 
     await place('1,0', 'Volume Discord');
-    const volume = cell(editor, '1,0').locator('[data-title]');
+    const volume = cell(editor, '1,0').locator('[data-status]');
     await until('volume shown', async () => (await volume.innerText()) === '80 %');
     await editor.getByLabel('De combien').fill('15');
     await deck.getByRole('button', { name: 'Volume Discord' }).click();
@@ -262,7 +265,7 @@ const scenarios = {
     await editor.getByRole('combobox', { name: 'Personne' }).selectOption({ label: 'Ana' });
     await editor.getByLabel('De combien').fill('40');
     await deck.getByRole('button', { name: 'Volume d’une personne' }).click();
-    await until('person volume', async () => (await cell(editor, '4,0').locator('[data-title]').innerText()) === 'Ana\n140 %');
+    await until('person volume', async () => (await cell(editor, '4,0').locator('.cap-text').innerText()) === 'Ana\n140 %');
     assert.equal(discord.person.volume, 140);
     step('volume d’une personne');
 
@@ -281,6 +284,7 @@ const scenarios = {
     const screen = Math.min(screens, 3);
     await editor.getByRole('button', { name: 'Écran', exact: true }).click();
     await editor.getByLabel('Écran à partager').selectOption(String(screen));
+    await shareKey.getByText(`Écran ${screen}`).waitFor(); // the choice comes from the other window
     await shareKey.click();
     await until('screen chosen', () => discord.shared !== null, 10_000);
     assert.equal(discord.shared, `Écran ${screen}`);
@@ -315,7 +319,7 @@ const scenarios = {
     await session.stop();
     await session.start();
     await until('muted icon after restart', async () => {
-      const image = cell(session.editor, '1,0').locator('[data-title]');
+      const image = cell(session.editor, '1,0').locator('[data-status]');
       return (await image.innerText({ timeout: 200 }).catch(() => '')) === '95 %';
     });
     assert.equal(discord.questions, 1);
@@ -430,8 +434,8 @@ const scenarios = {
 
     const key = deck.getByRole('button', { name: /Suivante/ });
     await editor.getByLabel('Ajouter une page').click();
-    await until('page 2 on deck', async () => (await deck.locator('nav').innerText()).includes('Page 2'));
-    await deck.getByLabel('Page précédente').click();
+    await until('page 2 on deck', () => isOnPage(deck, 'Page 2'));
+    await deck.getByRole('button', { name: 'Page 1' }).click();
     await key.hover();
     await deck.mouse.down();
     await until('page 2 in editor', async () => (await label('1,0')).startsWith('Case vide'));
@@ -443,7 +447,7 @@ const scenarios = {
     await editor.getByLabel('Nom du dossier').fill('Lumières');
     await deck.getByRole('button', { name: 'Ouvrir un dossier' }).click();
     await until('folder opened', async () => (await label('0,0')).startsWith('Retour'));
-    await editor.getByRole('navigation').getByText('Lumières').waitFor();
+    await editor.getByRole('navigation').getByRole('button', { name: 'Lumières' }).waitFor();
     await shot(editor, 'folder');
     await shot(deck, 'deck-folder');
     await place('2,2', 'Requête HTTP');
@@ -511,7 +515,7 @@ const scenarios = {
 
     await pause(1600); // the previous outcomes fade
     await touch([last, [last[0] - 300, last[1], 120]]);
-    await until('page 2', async () => (await deck.locator('nav').innerText()).includes('Page 2'));
+    await until('page 2', () => isOnPage(deck, 'Page 2'));
     await until('page 2 in the editor', async () => (await label('0,0')).startsWith('Case vide'));
     assert.equal(await deck.locator('[data-outcome]').count(), 0, 'the swipe must not press a key');
     step('glisser change de page, sans appuyer sur la touche de départ');
@@ -523,10 +527,12 @@ const scenarios = {
     assert.deepEqual(origin, [screen.x, screen.y]);
     const middle = [screen.x + screen.width / 2, screen.y + screen.height / 3].map(Math.round);
     await touch([middle, [middle[0] + 500, middle[1], 150]]);
-    await until('page 1 again', async () => (await deck.locator('nav').innerText()).includes('Page 1'));
+    await until('page 1 again', () => isOnPage(deck, 'Page 1'));
     const key = await at(deck.locator('[data-key="0,0"]'));
     assert.deepEqual(await touch([key]), ['pointerdown touch 0,0', 'pointerup touch']);
-    step('mêmes gestes en plein écran');
+    await touch([await at(deck.getByRole('button', { name: 'Page 2' }))]);
+    await until('page 2 from the rail', () => isOnPage(deck, 'Page 2'));
+    step('mêmes gestes en plein écran, et pages au doigt');
   },
 
   async window({ session, editor, place, openDeck, step }) {
@@ -631,6 +637,14 @@ const scenarios = {
     await until('8x4 grid', async () => (await editor.locator('[data-position]').count()) === 32);
     step('grille 8×4');
 
+    await cell(editor, '1,0').click();
+    await editor.getByRole('button', { name: '2 sur 2' }).click();
+    await until('large key', async () => (await editor.locator('[data-position]').count()) === 29);
+    await editor.getByRole('button', { name: '3 sur 3' }).click(); // `3,1` is in the way
+    await editor.getByRole('alert').getByText('Pas assez de place').waitFor();
+    await shot(editor, 'large');
+    step('touche de 2 × 2, refusée si elle en recouvre une autre');
+
     await cell(editor, '3,1').click();
     await editor.keyboard.press('Delete');
     await until('key deleted', async () => (await label('3,1')).startsWith('Case vide'));
@@ -643,8 +657,16 @@ const scenarios = {
     await place('0,0', 'Changer de profil');
     await editor.getByLabel('Profil à afficher').selectOption({ label: 'Par défaut' });
     await editor.getByRole('button', { name: 'Tester' }).click();
-    await until('first profile', async () => (await editor.locator('[data-position]').count()) === 32);
+    await until('first profile', async () => (await editor.locator('[data-position]').count()) === 29);
     step('créer un profil et en changer par une touche');
+
+    const deck = await context.openDeck();
+    await deck.getByRole('button', { name: 'Profils' }).click();
+    await shot(deck, 'deck-profiles');
+    await deck.getByRole('button', { name: 'Jeux' }).click();
+    await until('second profile', async () => (await editor.locator('[data-position]').count()) === 15);
+    await editor.getByLabel('Profil', { exact: true }).selectOption({ label: 'Par défaut' });
+    step('changer de profil depuis le deck');
 
     await session.stop();
     await session.start();

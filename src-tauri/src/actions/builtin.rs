@@ -20,30 +20,39 @@ pub const DISCORD_SCREEN: &str = "decklet.discord.screen";
 pub const DISCORD_CAMERA: &str = "decklet.discord.camera";
 pub const DISCORD_SOUND: &str = "decklet.discord.sound";
 
+/// The two plastics of the keys. Pale for the PC and navigation, dark for voice and plugins.
+pub const BONE: &str = "#d9d5c9";
+pub const GRAPHITE: &str = "#24282a";
+
+/// Default colours before version 0.4. A key that still has one never had its colour chosen.
+pub const OLD_BACKGROUNDS: &[&str] = &[
+    "#1e3a5f", "#14532d", "#3f3f46", "#581c87", "#7c2d12", "#713f12", "#27272a", "#134e4a", "#2f3352", "#000000",
+];
+
 pub struct ActionDefinition {
     pub id: &'static str,
     pub background: &'static str,
 }
 
 const ACTIONS: &[ActionDefinition] = &[
-    ActionDefinition { id: RUN, background: "#1e3a5f" },
-    ActionDefinition { id: OPEN_URL, background: "#14532d" },
-    ActionDefinition { id: KEYS, background: "#3f3f46" },
-    ActionDefinition { id: HTTP, background: "#581c87" },
-    ActionDefinition { id: PAGE, background: "#7c2d12" },
-    ActionDefinition { id: FOLDER, background: "#713f12" },
-    ActionDefinition { id: BACK, background: "#27272a" },
-    ActionDefinition { id: PROFILE, background: "#134e4a" },
-    ActionDefinition { id: DISCORD_MUTE, background: "#2f3352" },
-    ActionDefinition { id: DISCORD_DEAFEN, background: "#2f3352" },
-    ActionDefinition { id: DISCORD_CHANNEL, background: "#2f3352" },
-    ActionDefinition { id: DISCORD_VOLUME, background: "#2f3352" },
-    ActionDefinition { id: DISCORD_VOICE_MODE, background: "#2f3352" },
-    ActionDefinition { id: DISCORD_DEVICE, background: "#2f3352" },
-    ActionDefinition { id: DISCORD_PERSON, background: "#2f3352" },
-    ActionDefinition { id: DISCORD_SCREEN, background: "#2f3352" },
-    ActionDefinition { id: DISCORD_CAMERA, background: "#2f3352" },
-    ActionDefinition { id: DISCORD_SOUND, background: "#2f3352" },
+    ActionDefinition { id: RUN, background: BONE },
+    ActionDefinition { id: OPEN_URL, background: BONE },
+    ActionDefinition { id: KEYS, background: BONE },
+    ActionDefinition { id: HTTP, background: BONE },
+    ActionDefinition { id: PAGE, background: BONE },
+    ActionDefinition { id: FOLDER, background: BONE },
+    ActionDefinition { id: BACK, background: BONE },
+    ActionDefinition { id: PROFILE, background: BONE },
+    ActionDefinition { id: DISCORD_MUTE, background: GRAPHITE },
+    ActionDefinition { id: DISCORD_DEAFEN, background: GRAPHITE },
+    ActionDefinition { id: DISCORD_CHANNEL, background: GRAPHITE },
+    ActionDefinition { id: DISCORD_VOLUME, background: GRAPHITE },
+    ActionDefinition { id: DISCORD_VOICE_MODE, background: GRAPHITE },
+    ActionDefinition { id: DISCORD_DEVICE, background: GRAPHITE },
+    ActionDefinition { id: DISCORD_PERSON, background: GRAPHITE },
+    ActionDefinition { id: DISCORD_SCREEN, background: GRAPHITE },
+    ActionDefinition { id: DISCORD_CAMERA, background: GRAPHITE },
+    ActionDefinition { id: DISCORD_SOUND, background: GRAPHITE },
 ];
 
 pub fn find(id: &str) -> Option<&'static ActionDefinition> {
@@ -57,7 +66,7 @@ mod tests {
         let catalogue = include_str!("../../../src/shared/actions.ts");
         for action in super::ACTIONS {
             let line = catalogue.lines().find(|line| line.contains(&format!("{{ id: '{}'", action.id)));
-            assert!(line.is_some_and(|line| line.contains(action.background)), "{}", action.id);
+            assert!(line.is_some_and(|line| line.contains(if action.background == super::BONE { "BONE" } else { "GRAPHITE" })), "{}", action.id);
         }
         assert_eq!(catalogue.matches("{ id: '").count(), super::ACTIONS.len());
     }

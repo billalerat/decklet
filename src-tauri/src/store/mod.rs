@@ -11,13 +11,12 @@ use crate::{
     actions::{self, builtin},
     model::{
         ActionSettings, Command, DeckSettings, DeckState, Grid, Icon, Key, Page, Position, Profile, ProfileSummary, ServerSettings, Settings,
-        clean_name,
+        Size, clean_name,
     },
 };
 
 pub const DEFAULT_PORT: u16 = 38417;
-/// Plugin images are drawn for the black screen of a real key.
-const PLUGIN_BACKGROUND: &str = "#000000";
+const PLUGIN_BACKGROUND: &str = builtin::GRAPHITE;
 
 type CommandResult<T = ()> = Result<T, String>;
 
@@ -241,13 +240,19 @@ impl DeckStore {
                 self.show_page(page_id);
             }
             Command::KeyAssign { page_id, position, action_id } => self.assign_key(page_id, position, action_id)?,
-            Command::KeyMove { page_id, from, to } => {
-                self.require_inside_grid(to)?;
-                let page = self.edit_page(page_id)?;
-                let moved = page.keys.remove(&from).ok_or("Cette case est vide.")?;
-                if let Some(replaced) = page.keys.insert(to, moved) {
-                    page.keys.insert(from, replaced);
+            Command::KeyMove { page_id, from, to } => self.move_key(page_id, from, to)?,
+            Command::KeyResize { page_id, position, columns, rows } => {
+                let grid = self.active_profile().grid;
+                let page = self.active_profile().page(page_id).ok_or("Page introuvable.")?;
+                let mut key = page.keys.get(&position).ok_or("Cette case est vide.")?.clone();
+                key.size = Size { columns, rows };
+                if !key.size.is_valid() || !key.fits(position, grid) {
+                    return Err("La touche sortirait de la grille.".into());
                 }
+                if page.keys.iter().any(|(at, other)| *at != position && key.overlaps(position, other, *at)) {
+                    return Err("Pas assez de place : libère d’abord les cases voisines.".into());
+                }
+                self.edit_page(page_id)?.keys.insert(position, key);
             }
             Command::KeyUpdate { page_id, position, patch } => {
                 patch.validate()?;
@@ -281,6 +286,10 @@ impl DeckStore {
 
     fn assign_key(&mut self, page_id: Uuid, position: Position, action_id: String) -> CommandResult {
         self.require_inside_grid(position)?;
+        let page = self.active_profile().page(page_id).ok_or("Page introuvable.")?;
+        if covering(page, position).is_some_and(|at| at != position) {
+            return Err("Une touche plus grande occupe cette case.".into());
+        }
         let background = default_background(&action_id);
         if background.is_none() && !self.plugin_actions.contains(&action_id) {
             return Err("Action inconnue.".into());
@@ -291,6 +300,7 @@ impl DeckStore {
             title: String::new(),
             icon: Icon::Default,
             background: background.unwrap_or(PLUGIN_BACKGROUND).into(),
+            size: Size::default(),
             settings: actions::default_settings(&action_id),
             action_id,
             state: 0,
@@ -303,6 +313,7 @@ impl DeckStore {
             }
             key.title.clone_from(&previous.title);
             key.icon.clone_from(&previous.icon);
+            key.size = previous.size;
             self.delete_folder_of(&previous);
         }
         let profile = self.edit_profile();
@@ -311,6 +322,49 @@ impl DeckStore {
         }
         let page = profile.page_mut(page_id).ok_or("Page introuvable.")?;
         page.keys.insert(position, key);
+        Ok(())
+    }
+
+    /// Moves a key, or swaps it with the one it lands on when both have room.
+    fn move_key(&mut self, page_id: Uuid, from: Position, to: Position) -> CommandResult {
+        self.require_inside_grid(to)?;
+        let grid = self.active_profile().grid;
+        let page = self.active_profile().page(page_id).ok_or("Page introuvable.")?;
+        let moved = page.keys.get(&from).ok_or("Cette case est vide.")?;
+        // Dropped too close to the edge, a large key slides back inside.
+        let to = Position {
+            column: to.column.min(grid.columns.saturating_sub(moved.size.columns)),
+            row: to.row.min(grid.rows.saturating_sub(moved.size.rows)),
+        };
+        if !moved.fits(to, grid) {
+            return Err("La touche sortirait de la grille.".into());
+        }
+        let hit: Vec<(Position, &Key)> = page
+            .keys
+            .iter()
+            .filter(|(at, key)| **at != from && moved.overlaps(to, key, **at))
+            .map(|(at, key)| (*at, key))
+            .collect();
+        let replaced = match hit[..] {
+            [] => None,
+            [(at, key)] => {
+                let is_free = page.keys.iter().all(|(other, neighbour)| {
+                    *other == from || *other == at || !key.overlaps(from, neighbour, *other)
+                });
+                if !is_free || !key.fits(from, grid) || key.overlaps(from, moved, to) {
+                    return Err("Pas assez de place pour échanger ces touches.".into());
+                }
+                Some(at)
+            }
+            _ => return Err("Pas assez de place ici.".into()),
+        };
+        let page = self.edit_page(page_id)?;
+        let replaced = replaced.and_then(|at| page.keys.remove(&at));
+        let moved = page.keys.remove(&from).expect("checked above");
+        page.keys.insert(to, moved);
+        if let Some(key) = replaced {
+            page.keys.insert(from, key);
+        }
         Ok(())
     }
 
@@ -416,6 +470,17 @@ fn default_background(action_id: &str) -> Option<&'static str> {
     builtin::find(action_id).map(|action| action.background)
 }
 
+/// Position of the key that covers a cell.
+fn covering(page: &Page, cell: Position) -> Option<Position> {
+    page.keys
+        .iter()
+        .find(|(at, key)| {
+            (at.column..).take(key.size.columns.into()).any(|column| column == cell.column)
+                && (at.row..).take(key.size.rows.into()).any(|row| row == cell.row)
+        })
+        .map(|(at, _)| *at)
+}
+
 /// The page opened by a folder key.
 pub fn folder_page(key: &Key) -> Option<Uuid> {
     if key.action_id != builtin::FOLDER {
@@ -435,6 +500,7 @@ fn create_folder(profile: &mut Profile, parent_id: Uuid, key: &mut Key) {
             title: String::new(),
             icon: Icon::Default,
             background: default_background(builtin::BACK).unwrap_or(PLUGIN_BACKGROUND).into(),
+            size: Size::default(),
             settings: actions::default_settings(builtin::BACK),
             state: 0,
             resources: ActionSettings::new(),
@@ -450,6 +516,25 @@ fn repair(profile: &mut Profile) -> bool {
     let before = profile.clone();
     if !profile.grid.is_valid() {
         profile.grid = Grid { columns: 5, rows: 3 };
+    }
+
+    for page in &mut profile.pages {
+        for key in page.keys.values_mut() {
+            if builtin::OLD_BACKGROUNDS.contains(&key.background.as_str()) {
+                key.background = default_background(&key.action_id).unwrap_or(PLUGIN_BACKGROUND).into();
+            }
+        }
+        let crowded: Vec<Position> = page
+            .keys
+            .iter()
+            .filter(|(at, key)| {
+                !key.size.is_valid() || page.keys.iter().any(|(other, neighbour)| other != *at && key.overlaps(**at, neighbour, *other))
+            })
+            .map(|(at, _)| *at)
+            .collect();
+        for position in crowded {
+            page.keys.entry(position).and_modify(|key| key.size = Size::default());
+        }
     }
 
     // Each folder page needs exactly one key opening it, on the page it says is its parent.

@@ -3,17 +3,19 @@
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{
-    Reply,
+    EDITOR, Reply,
     core::Core,
     deck_window,
     model::ScreenChoice,
     screens::{self, Screen},
 };
 
-#[derive(Serialize)]
+const EVENT: &str = "preferences";
+
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preferences {
     screens: Vec<Screen>,
@@ -70,6 +72,11 @@ pub async fn set_deck_open(app: AppHandle, open: bool) -> Reply {
 #[tauri::command]
 pub fn quit(app: AppHandle) {
     app.exit(0);
+}
+
+/// Tells the editor what changed outside of it: the icon next to the clock, a screen plugged in.
+pub fn publish(app: &AppHandle) {
+    let _ = app.emit_to(EDITOR, EVENT, describe(&app.state::<Arc<Core>>()));
 }
 
 fn describe(core: &Core) -> Preferences {

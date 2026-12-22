@@ -138,6 +138,11 @@ impl Core {
                     log::warn!("page not shown: {error}");
                 }
             }
+            DeckInput::ShowProfile { profile_id } => {
+                if let Err(error) = self.dispatch(Command::ProfileActivate { profile_id }) {
+                    log::warn!("profile not shown: {error}");
+                }
+            }
         }
     }
 

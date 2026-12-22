@@ -44,8 +44,8 @@ export function PluginSettings({ keyId, name, onError }: Props) {
       title={`Réglages de ${name}`}
       // Everything a settings page needs, but not replacing the editor itself.
       sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads"
-      // Edge to edge: these pages are designed for the width of the official software.
-      className="-mx-4 w-[calc(100%+2rem)]"
+      // Dark like the official software, for which these pages are made: a screen set in the panel.
+      className="-mx-2 box-content w-[calc(100%+1rem)] rounded-lg py-2 bg-[#1a1c1f] shadow-[inset_0_1px_3px_#000]"
       style={{ height, colorScheme: 'dark' }}
     />
   );

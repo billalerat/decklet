@@ -2,78 +2,97 @@ import { Check, TriangleAlert } from 'lucide-react';
 import { BUILTIN_ACTIONS } from '@shared/actions';
 import type { Key } from '@shared/model';
 import type { Outcome } from '@shared/protocol';
+import { Glyph } from './glyph';
 import { useActionName, usePresentation } from './use-presentation';
 
 interface Props {
   keyData: Key;
   imageUrl: (file: string) => string;
+  isPressed?: boolean;
   /** Result of the last press, shown for a moment. */
   outcome?: Outcome | undefined;
 }
 
-const TITLE_PLACE = {
-  top: 'top-[6%]',
-  middle: 'top-1/2 -translate-y-1/2',
-  bottom: 'bottom-[6%]',
-};
-
-/** What the LCD of a key shows. Shared by the editor and the virtual deck. */
-export function KeyFace({ keyData, imageUrl, outcome }: Props) {
+/** A moulded key: its lamp, its drawing and its text. Shared by the editor and the virtual deck. */
+export function KeyFace({ keyData, imageUrl, isPressed = false, outcome }: Props) {
   const { displays, actions } = usePresentation();
   const { icon, background, actionId } = keyData;
   const display = displays.get(keyData.id);
-
-  // What the user chose comes first, then what the plugin sent, then the defaults of the action.
-  const title = keyData.title || (display?.showTitle ? display.title : '');
-  const alignment = display?.titleAlignment ?? 'bottom';
-  const image = icon.kind === 'image' ? imageUrl(icon.file) : icon.kind === 'default' ? display?.image : null;
+  const builtin = BUILTIN_ACTIONS.find((action) => action.id === actionId);
   const pluginAction = actions.find((action) => action.id === actionId);
-  const actionIcon = pluginAction?.icon;
-  const defaultEmoji = BUILTIN_ACTIONS.find((action) => action.id === actionId)?.emoji ?? (pluginAction ? '🧩' : '❔');
-  const emoji = icon.kind === 'emoji' ? icon.value : defaultEmoji;
+
+  // What the user chose comes first, then what the action says, then its defaults.
+  const image = icon.kind === 'image' ? imageUrl(icon.file) : icon.kind === 'default' ? display?.image : null;
+  const shown = display?.showTitle || builtin ? display?.title : '';
+  const title = keyData.title || shown || (image ? '' : (builtin?.label ?? ''));
+  const isDimmed = display?.isDimmed ?? false;
+  const light = display?.light ?? 'off';
+  const props = {
+    className: 'cap',
+    'data-pressed': isPressed,
+    'data-light': light,
+    'data-tone': isPale(background) ? 'pale' : 'dark',
+    'data-dimmed': isDimmed,
+    style: { '--cap': background },
+  };
+
+  // Pictures are little screens set in the key, with the text over them like on a real deck.
+  if (image) {
+    return (
+      <span {...props}>
+        {light !== 'off' && <span className="cap-lamp cap-lamp-over" />}
+        <span className="cap-screen">
+          <img src={image} alt="" draggable={false} className="size-full object-cover" />
+          {title && (
+            <span data-title data-place={display?.titleAlignment ?? 'bottom'} data-short={title.length <= 4} className="cap-screen-title" style={{ color: display?.titleColor || '#fff' }}>
+              {title}
+            </span>
+          )}
+          {outcome && (
+            <span data-outcome={outcome} className="cap-screen-outcome">
+              {outcome === 'ok' ? <Check size="1em" strokeWidth={3} /> : <TriangleAlert size="1em" strokeWidth={2.5} />}
+            </span>
+          )}
+        </span>
+      </span>
+    );
+  }
 
   return (
-    <span className="key-face" style={{ background }}>
-      {image ? (
-        <img src={image} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
+    <span {...props}>
+      <span className="cap-lamp" data-outcome={outcome} />
+      {/* A short text without a drawing, such as a counter, is the subject of the key. */}
+      {!builtin && title && title.length <= 4 && icon.kind === 'default' ? (
+        <span data-title className="cap-value">{title}</span>
       ) : (
-        <span
-          className="absolute inset-x-0 grid place-items-center leading-none"
-          style={{ fontSize: '42cqmin', top: 0, bottom: title && alignment === 'bottom' ? '22%' : 0 }}
-        >
-          {icon.kind === 'default' && actionIcon ? (
-            <img src={actionIcon} alt="" draggable={false} className="size-[36cqmin] object-contain" />
-          ) : (
-            emoji
+        <>
+          <span className="cap-drawing">
+            {outcome === 'alert' ? (
+              <TriangleAlert size="1em" strokeWidth={1.75} />
+            ) : icon.kind === 'emoji' ? (
+              <span className="cap-emoji">{icon.value}</span>
+            ) : pluginAction?.icon ? (
+              <img src={pluginAction.icon} alt="" draggable={false} className="size-[1em] object-contain" />
+            ) : (
+              <Glyph name={display?.symbol ?? builtin?.symbol ?? (pluginAction ? 'puzzle' : '')} />
+            )}
+          </span>
+          {(title || display?.status) && (
+            <span className="cap-text">
+              {title && <span data-title className="cap-title">{title}</span>}
+              {display?.status && <span data-status className="cap-status">{display.status}</span>}
+            </span>
           )}
-        </span>
-      )}
-      {title && (
-        <span
-          data-title
-          className={`absolute inset-x-[5%] line-clamp-3 text-center font-semibold break-words whitespace-pre-line ${TITLE_PLACE[alignment]}`}
-          style={{
-            // A short text in the middle, such as a counter or a clock, is the subject of the key.
-            fontSize: alignment === 'middle' && title.length <= 4 ? '30cqmin' : '15cqmin',
-            lineHeight: 1.15,
-            color: display?.titleColor ?? '#fff',
-            textShadow: '0 1px 2px #000, 0 0 4px #000',
-          }}
-        >
-          {title}
-        </span>
-      )}
-      {outcome && (
-        <span data-outcome={outcome} className="absolute inset-0 grid place-items-center bg-black/55">
-          {outcome === 'ok' ? (
-            <Check className="size-1/2 text-[#7ee2a8]" strokeWidth={3} />
-          ) : (
-            <TriangleAlert className="size-1/2 text-[#ffc53d]" strokeWidth={2.5} />
-          )}
-        </span>
+        </>
       )}
     </span>
   );
+}
+
+/** Dark text reads better on this colour. */
+export function isPale(color: string): boolean {
+  const [red = 0, green = 0, blue = 0] = [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16) || 0);
+  return red * 0.299 + green * 0.587 + blue * 0.114 > 140;
 }
 
 export function useKeyLabel(): (keyData: Key) => string {
