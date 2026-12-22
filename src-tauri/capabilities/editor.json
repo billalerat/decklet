@@ -27,7 +27,10 @@
     "allow-pick-program",
     "allow-get-server-info",
     "allow-set-lan-enabled",
-    "allow-open-virtual-deck",
-    "allow-open-config-folder"
+    "allow-open-config-folder",
+    "allow-get-preferences",
+    "allow-change-preference",
+    "allow-set-deck-open",
+    "allow-quit"
   ]
 }

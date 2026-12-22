@@ -23,9 +23,14 @@ fn main() {
         "pick_program",
         "get_server_info",
         "set_lan_enabled",
-        "open_virtual_deck",
         "open_config_folder",
+        "get_preferences",
+        "change_preference",
+        "set_deck_open",
+        "quit",
     ]);
-    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
+    // Without `supportedOS`, Windows ignores the transparency of the window that receives touches.
+    let windows = tauri_build::WindowsAttributes::new().app_manifest(include_str!("app.manifest"));
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest).windows_attributes(windows))
         .expect("tauri-build failed");
 }

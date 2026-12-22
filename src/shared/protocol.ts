@@ -82,7 +82,33 @@ export interface ServerInfo {
   lanUrls: { url: string; qrCode: string }[];
 }
 
-/** Commands of `src-tauri/src/lib.rs`. They reject with a message for the user. */
+export interface Screen {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  isPrimary: boolean;
+  isTouch: boolean;
+}
+
+/** Mirrors `src-tauri/src/preferences.rs`. */
+export interface Preferences {
+  screens: Screen[];
+  /** The screen the deck fills. Null: an ordinary window. */
+  deckScreen: { id: string; name: string } | null;
+  isDeckOpen: boolean;
+  keepRunning: boolean;
+  /** Null when this copy of Decklet cannot start with Windows. */
+  startsWithWindows: boolean | null;
+}
+
+export type PreferenceChange =
+  | { type: 'deckScreen'; value: string | null }
+  | { type: 'keepRunning' | 'startsWithWindows'; value: boolean };
+
+/** Commands of `src-tauri/src/lib.rs` and `preferences.rs`. They reject with a message for the user. */
 export interface EditorApi {
   getState(): Promise<DeckState>;
   dispatch(command: Command): Promise<void>;
@@ -108,7 +134,12 @@ export interface EditorApi {
   pickProgram(): Promise<string | null>;
   getServerInfo(): Promise<ServerInfo>;
   setLanEnabled(enabled: boolean): Promise<ServerInfo>;
-  openVirtualDeck(): Promise<void>;
+  getPreferences(): Promise<Preferences>;
+  changePreference(change: PreferenceChange): Promise<Preferences>;
+  setDeckOpen(open: boolean): Promise<void>;
+  /** Called when the deck is shown or hidden, from anywhere. */
+  onDeckOpen(listener: (isOpen: boolean) => void): () => void;
+  quit(): Promise<void>;
   openConfigFolder(): Promise<void>;
   onEvent(listener: (event: DeckEvent) => void): () => void;
 }

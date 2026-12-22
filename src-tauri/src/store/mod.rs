@@ -10,7 +10,7 @@ pub use files::ConfigFiles;
 use crate::{
     actions::{self, builtin},
     model::{
-        ActionSettings, Command, DeckState, Grid, Icon, Key, Page, Position, Profile, ProfileSummary, ServerSettings, Settings,
+        ActionSettings, Command, DeckSettings, DeckState, Grid, Icon, Key, Page, Position, Profile, ProfileSummary, ServerSettings, Settings,
         clean_name,
     },
 };
@@ -91,6 +91,19 @@ impl DeckStore {
 
     pub fn server(&self) -> &ServerSettings {
         &self.settings.server
+    }
+
+    pub fn deck(&self) -> &DeckSettings {
+        &self.settings.deck
+    }
+
+    pub fn keeps_running(&self) -> bool {
+        self.settings.keep_running
+    }
+
+    pub fn edit_settings(&mut self, edit: impl FnOnce(&mut Settings)) {
+        edit(&mut self.settings);
+        self.settings_dirty = true;
     }
 
     pub fn set_lan_enabled(&mut self, enabled: bool) {
@@ -497,6 +510,8 @@ fn default_settings() -> Settings {
             // 244 random bits from the system generator.
             token: format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple()),
         },
+        deck: DeckSettings::default(),
+        keep_running: true,
     }
 }
 

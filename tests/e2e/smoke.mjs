@@ -1,5 +1,5 @@
 // Drives the real app through WebView2: editor, virtual deck, actions, storage on disk.
-// Windows only. Scenarios are independent (own app, own config folder) and run side by side.
+// Windows only. Scenarios are independent (own app, own config folder) and most run side by side.
 // Usage: npm run test:e2e   (SHOTS=<folder> also saves screenshots)
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
@@ -72,8 +72,8 @@ class Session {
       return this.browser;
     }, 15_000);
     [this.context] = this.browser.contexts();
-    await until('editor page', () => this.context.pages().length > 0);
-    [this.editor] = this.context.pages();
+    // The deck and the plugins have pages too, in any order.
+    await until('editor page', () => (this.editor = this.context.pages().find((page) => page.url().includes('index.html') || /tauri\.localhost/.test(page.url()))));
     this.context.on('page', (page) => this.watch(page));
     this.watch(this.editor);
     await this.editor.getByTestId('grid').waitFor();
@@ -85,21 +85,27 @@ class Session {
     page.on('console', (message) => message.type() === 'error' && this.errors.push(message.text()));
   }
 
-  /** Closes the window like a user would, so that the last save is tested too. */
-  async stop() {
+  /** Clicks the close button of a window. */
+  async closeWindow(title) {
+    await powershell('close-window.ps1', ['-ProcessId', String(this.process.pid), '-Title', title]);
+  }
+
+  /** Quits like a user would, so that the last save is tested too. */
+  async stop(quit = () => this.editor.evaluate(() => void window.__TAURI_INTERNALS__.invoke('quit'))) {
     if (!this.process) return;
     const { pid } = this.process;
+    await quit().catch(() => {}); // the page may disappear before it answers
     this.process = undefined;
-    const script = join(import.meta.dirname, 'close-window.ps1');
-    const flags = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script];
-    await promisify(execFile)('powershell', [...flags, '-ProcessId', String(pid), '-Title', 'Decklet']);
     const closed = await Promise.race([this.exited.then(() => true), pause(5000)]);
     if (!closed) {
       await promisify(execFile)('taskkill', ['/PID', String(pid), '/T', '/F']).catch(() => {});
-      assert.fail('The app did not quit when its window was closed');
+      assert.fail('The app did not quit');
     }
   }
 }
+
+const powershell = (script, args) =>
+  promisify(execFile)('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, script), ...args]);
 
 const cell = (page, position) => page.locator(`[data-position="${position}"]`);
 const shot = (page, name) => (shots ? page.screenshot({ path: join(shots, `${name}.png`) }) : undefined);
@@ -125,7 +131,7 @@ function tools(session) {
   };
   const openDeck = async () => {
     const opened = session.context.waitForEvent('page');
-    await editor.getByRole('button', { name: 'Deck virtuel' }).click();
+    await editor.getByRole('button', { name: 'Afficher le deck' }).click();
     const deck = await opened;
     await deck.getByTestId('deck-grid').waitFor();
     return deck;
@@ -457,6 +463,115 @@ const scenarios = {
     step('confirmation avant de supprimer un dossier rempli');
   },
 
+  /** Real Windows touches: the cursor and the active window must not notice them. */
+  async touch({ session, editor, label, place, openDeck, step }) {
+    await place('0,0', 'Ouvrir une URL');
+    await place('4,2', 'Requête HTTP');
+    await editor.getByLabel('Ajouter une page').click();
+    await editor.getByRole('button', { name: 'Page 1' }).click();
+    await until('page 1', async () => (await label('0,0')).startsWith('Ouvrir'));
+    const deck = await openDeck();
+    const { screens } = await editor.evaluate(() => window.__TAURI_INTERNALS__.invoke('get_preferences'));
+    const screen = screens.find((candidate) => !candidate.isTouch && !candidate.isPrimary) ?? screens[0];
+    const process = String(session.process.pid);
+    await powershell('touch.ps1', ['-WindowProcess', process, '-MoveTo', `${screen.x + 80},${screen.y + 80},720,520`]);
+    await deck.evaluate(() => {
+      window.seen = [];
+      const note = (event) => window.seen.push(`${event.type} ${event.pointerType} ${event.target.closest('[data-key]')?.dataset.key ?? ''}`.trim());
+      for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'contextmenu']) addEventListener(type, note, true);
+    });
+    const locate = () => powershell('touch.ps1', ['-WindowProcess', process, '-Origin']).then(({ stdout }) => JSON.parse(stdout));
+    let origin = await locate();
+    const at = async (locator) => {
+      const box = await locator.boundingBox();
+      const scale = await deck.evaluate(() => devicePixelRatio);
+      return [box.x + box.width / 2, box.y + box.height / 2].map((value, i) => Math.round(value * scale) + origin[i]);
+    };
+    const touch = async (...fingers) => {
+      const gestures = fingers.flatMap((points, i) => [i ? '-Gesture2' : '-Gesture', points.map((point) => point.join(',')).join(';')]);
+      const { stdout } = await powershell('touch.ps1', ['-WindowProcess', process, ...gestures]);
+      const [result] = JSON.parse(stdout);
+      assert.equal(result.cursorAtTouch, false, 'the mouse cursor went under the finger');
+      assert.equal(result.focusKept, true, 'the active window changed');
+      return deck.evaluate(() => window.seen.splice(0));
+    };
+    const first = await at(deck.locator('[data-key="0,0"]'));
+    const last = await at(deck.locator('[data-key="4,2"]'));
+
+    assert.deepEqual(await touch([first]), ['pointerdown touch 0,0', 'pointerup touch']);
+    await outcome(deck, 'Ouvrir une URL', 'alert');
+    step('un doigt appuie sur une touche, sans bouger la souris ni changer de fenêtre');
+
+    assert.deepEqual(await touch([last, [...last, 900]]), ['pointerdown touch 4,2', 'pointerup touch']);
+    step('un appui long n’ouvre aucun menu');
+
+    const both = await touch([first, [...first, 200]], [last, [...last, 200]]);
+    assert.deepEqual(both.toSorted(), ['pointerdown touch 0,0', 'pointerdown touch 4,2', 'pointerup touch', 'pointerup touch']);
+    step('deux doigts, deux touches');
+
+    await pause(1600); // the previous outcomes fade
+    await touch([last, [last[0] - 300, last[1], 120]]);
+    await until('page 2', async () => (await deck.locator('nav').innerText()).includes('Page 2'));
+    await until('page 2 in the editor', async () => (await label('0,0')).startsWith('Case vide'));
+    assert.equal(await deck.locator('[data-outcome]').count(), 0, 'the swipe must not press a key');
+    step('glisser change de page, sans appuyer sur la touche de départ');
+
+    await editor.evaluate((id) => window.__TAURI_INTERNALS__.invoke('change_preference', { change: { type: 'deckScreen', value: id } }), screen.id);
+    await until('full screen', () => deck.evaluate((width) => innerWidth * devicePixelRatio >= width - 2, screen.width));
+    await pause(300);
+    origin = await locate();
+    assert.deepEqual(origin, [screen.x, screen.y]);
+    const middle = [screen.x + screen.width / 2, screen.y + screen.height / 3].map(Math.round);
+    await touch([middle, [middle[0] + 500, middle[1], 150]]);
+    await until('page 1 again', async () => (await deck.locator('nav').innerText()).includes('Page 1'));
+    const key = await at(deck.locator('[data-key="0,0"]'));
+    assert.deepEqual(await touch([key]), ['pointerdown touch 0,0', 'pointerup touch']);
+    step('mêmes gestes en plein écran');
+  },
+
+  async window({ session, editor, place, openDeck, step }) {
+    await place('0,0', 'Ouvrir une URL');
+    const deck = await openDeck();
+    const size = () => deck.evaluate(() => [innerWidth, innerHeight]);
+    const small = await size();
+    await editor.getByRole('button', { name: 'Réglages' }).click();
+    const dialog = editor.getByRole('dialog', { name: 'Réglages' });
+    const { screens } = await editor.evaluate(() => window.__TAURI_INTERNALS__.invoke('get_preferences'));
+    // Not the touch screen: the user may be using a deck there.
+    const screen = screens.find((candidate) => !candidate.isTouch && !candidate.isPrimary) ?? screens[0];
+    await shot(editor, 'settings');
+    await dialog.getByLabel('Écran du deck').selectOption(screen.id);
+    await until('deck fills the screen', async () => {
+      const [width, height] = await size();
+      const scale = await deck.evaluate(() => devicePixelRatio);
+      return Math.abs(width * scale - screen.width) < 2 && Math.abs(height * scale - screen.height) < 2;
+    });
+    await shot(deck, 'deck-screen');
+    step(`le deck remplit l’écran « ${screen.name} »`);
+
+    await dialog.getByLabel('Garder Decklet près de l’horloge').uncheck();
+    await session.stop(() => session.closeWindow('Decklet'));
+    step('sans cette option, fermer l’éditeur quitte Decklet');
+    await session.start();
+    const isDeck = (page) => page.url().includes('token=');
+    await until('deck shown again', () => session.context.pages().some(isDeck));
+    const again = session.context.pages().find(isDeck);
+    await until('same screen', async () => (await again.evaluate(() => innerWidth * devicePixelRatio)) >= screen.width - 2);
+    step('le deck revient sur cet écran au démarrage');
+
+    await session.editor.evaluate(() => window.__TAURI_INTERNALS__.invoke('change_preference', { change: { type: 'keepRunning', value: true } }));
+    await session.closeWindow('Decklet');
+    await until('editor closed', () => session.editor.isClosed());
+    await pause(300);
+    assert.equal(session.process.exitCode, null);
+    await again.getByRole('button', { name: 'Ouvrir une URL' }).click();
+    await outcome(again, 'Ouvrir une URL', 'alert'); // no address: the core answered
+    step('fermer l’éditeur laisse le deck en marche');
+
+    // Only the icon next to the clock can quit now, and a test cannot click it.
+    await session.stop(() => promisify(execFile)('taskkill', ['/PID', String(session.process.pid), '/T', '/F']));
+  },
+
   async actions({ editor, home, place, openDeck, step }) {
     const requests = [];
     const server = createServer(async (request, response) => {
@@ -569,5 +684,8 @@ async function run(name, scenario) {
 // `node smoke.mjs discord` runs only this one.
 const only = process.argv.slice(2);
 const chosen = Object.entries(scenarios).filter(([name]) => only.length === 0 || only.includes(name));
-const results = await Promise.all(chosen.map(([name, scenario]) => run(name, scenario)));
+// These two need a screen and the active window for themselves: they come last, one after the other.
+const isAlone = ([name]) => name === 'touch' || name === 'window';
+const results = await Promise.all(chosen.filter((entry) => !isAlone(entry)).map((entry) => run(...entry)));
+for (const entry of chosen.filter(isAlone)) results.push(await run(...entry));
 process.exit(results.every(Boolean) ? 0 : 1);

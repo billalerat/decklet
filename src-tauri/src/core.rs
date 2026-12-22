@@ -15,8 +15,8 @@ use crate::{
     discord::{Discord, Endpoints},
     actions::{self, ActionResult, builtin},
     model::{
-        ActionSettings, Command, DeckInput, DeckState, Display, Event, Key, Outcome, PluginAction, PluginInfo, Position,
-        Presentation, ServerSettings,
+        ActionSettings, Command, DeckInput, DeckSettings, DeckState, Display, Event, Key, Outcome, PluginAction, PluginInfo,
+        Position, Presentation, ServerSettings, Settings,
     },
     store::{ConfigFiles, DeckStore},
 };
@@ -91,6 +91,19 @@ impl Core {
 
     pub fn set_lan_enabled(&self, enabled: bool) {
         self.store().set_lan_enabled(enabled);
+        self.changed.notify_one();
+    }
+
+    pub fn deck_settings(&self) -> DeckSettings {
+        self.store().deck().clone()
+    }
+
+    pub fn keeps_running(&self) -> bool {
+        self.store().keeps_running()
+    }
+
+    pub fn edit_settings(&self, edit: impl FnOnce(&mut Settings)) {
+        self.store().edit_settings(edit);
         self.changed.notify_one();
     }
 

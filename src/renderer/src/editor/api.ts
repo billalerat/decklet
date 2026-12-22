@@ -3,6 +3,11 @@ import { listen } from '@tauri-apps/api/event';
 import type { Command } from '@shared/model';
 import type { DeckEvent, EditorApi } from '@shared/protocol';
 
+function subscribe<T>(name: string, listener: (payload: T) => void): () => void {
+  const unlisten = listen<T>(name, ({ payload }) => listener(payload));
+  return () => void unlisten.then((stop) => stop());
+}
+
 export const api: EditorApi = {
   getState: () => invoke('get_state'),
   dispatch: (command) => invoke('dispatch', { command }),
@@ -25,12 +30,13 @@ export const api: EditorApi = {
   pickProgram: () => invoke('pick_program'),
   getServerInfo: () => invoke('get_server_info'),
   setLanEnabled: (enabled) => invoke('set_lan_enabled', { enabled }),
-  openVirtualDeck: () => invoke('open_virtual_deck'),
+  getPreferences: () => invoke('get_preferences'),
+  changePreference: (change) => invoke('change_preference', { change }),
+  setDeckOpen: (open) => invoke('set_deck_open', { open }),
+  onDeckOpen: (listener) => subscribe('deck-window', listener),
+  quit: () => invoke('quit'),
   openConfigFolder: () => invoke('open_config_folder'),
-  onEvent: (listener) => {
-    const unlisten = listen<DeckEvent>('deck-event', ({ payload }) => listener(payload));
-    return () => void unlisten.then((stop) => stop());
-  },
+  onEvent: (listener) => subscribe<DeckEvent>('deck-event', listener),
 };
 
 export type Dispatch = (command: Command) => void;

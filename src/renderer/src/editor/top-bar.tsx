@@ -1,11 +1,12 @@
-import { FolderOpen, MonitorSmartphone, Pencil, Plus, Puzzle, Smartphone, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { MonitorSmartphone, Pencil, Plus, Puzzle, Settings, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { GRID_LIMITS, type DeckState } from '@shared/model';
-import { api, type Dispatch } from './api';
+import { api, errorMessage, type Dispatch } from './api';
 import { ConfirmDialog } from './confirm-dialog';
 import { EditableName } from './editable-name';
 import { LanDialog } from './lan-dialog';
 import { PluginsDialog } from './plugins-dialog';
+import { SettingsDialog } from './settings-dialog';
 
 interface Props {
   state: DeckState;
@@ -18,9 +19,15 @@ const COLUMNS = range(GRID_LIMITS.minColumns, GRID_LIMITS.maxColumns);
 const ROWS = range(GRID_LIMITS.minRows, GRID_LIMITS.maxRows);
 
 export function TopBar({ state, dispatch, onError }: Props) {
-  const [mode, setMode] = useState<'idle' | 'creating' | 'renaming' | 'deleting' | 'lan' | 'plugins'>('idle');
+  const [mode, setMode] = useState<'idle' | 'creating' | 'renaming' | 'deleting' | 'lan' | 'plugins' | 'settings'>('idle');
+  const [isDeckOpen, setIsDeckOpen] = useState(false);
   const { profile, profiles } = state;
   const idle = () => setMode('idle');
+
+  useEffect(() => {
+    void api.getPreferences().then((preferences) => setIsDeckOpen(preferences.isDeckOpen));
+    return api.onDeckOpen(setIsDeckOpen);
+  }, []);
 
   return (
     <header className="flex items-center gap-1 border-b border-line bg-panel px-3 py-2">
@@ -89,21 +96,25 @@ export function TopBar({ state, dispatch, onError }: Props) {
       </select>
 
       <div className="ml-auto flex items-center gap-1">
-        <button className="icon-button" aria-label="Ouvrir le dossier de configuration" title="Ouvrir le dossier de configuration" onClick={() => void api.openConfigFolder()}>
-          <FolderOpen size={16} />
-        </button>
         <button className="control flex items-center gap-2" onClick={() => setMode('plugins')}>
           <Puzzle size={15} /> Plugins
         </button>
-        <button className="control flex items-center gap-2" onClick={() => setMode('lan')}>
-          <Smartphone size={15} /> Téléphone ou tablette
+        <button className="control flex items-center gap-2" onClick={() => setMode('settings')}>
+          <Settings size={15} /> Réglages
         </button>
-        <button className="control flex items-center gap-2" onClick={() => void api.openVirtualDeck()}>
-          <MonitorSmartphone size={15} /> Deck virtuel
+        <button
+          className="control flex items-center gap-2"
+          aria-pressed={isDeckOpen}
+          onClick={() => void api.setDeckOpen(!isDeckOpen).catch((reason: unknown) => onError(errorMessage(reason)))}
+        >
+          <MonitorSmartphone size={15} /> {isDeckOpen ? 'Masquer le deck' : 'Afficher le deck'}
         </button>
       </div>
 
       {mode === 'plugins' && <PluginsDialog onClose={idle} />}
+      {mode === 'settings' && (
+        <SettingsDialog isDeckOpen={isDeckOpen} onOpenLan={() => setMode('lan')} onClose={idle} onError={onError} />
+      )}
       {mode === 'lan' && <LanDialog onClose={idle} onError={onError} />}
       {mode === 'deleting' && (
         <ConfirmDialog

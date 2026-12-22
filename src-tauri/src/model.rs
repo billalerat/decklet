@@ -149,6 +149,31 @@ pub struct Settings {
     /// Last page shown for each profile.
     pub active_pages: BTreeMap<Uuid, Uuid>,
     pub server: ServerSettings,
+    #[serde(default)]
+    pub deck: DeckSettings,
+    /// Closing the editor leaves Decklet next to the clock.
+    #[serde(default = "yes")]
+    pub keep_running: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Where the virtual deck is shown.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeckSettings {
+    /// The deck fills this screen. None: an ordinary window.
+    pub screen: Option<ScreenChoice>,
+    /// Shown again at the next start.
+    pub is_open: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScreenChoice {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

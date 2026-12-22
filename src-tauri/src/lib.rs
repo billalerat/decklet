@@ -1,10 +1,17 @@
 mod actions;
 mod core;
+mod deck_window;
 mod discord;
 mod model;
 mod plugins;
+mod preferences;
+mod screens;
 mod server;
+#[cfg(windows)]
+mod startup;
 mod store;
+#[cfg(windows)]
+mod touch;
 #[cfg(windows)]
 mod windows_list;
 
@@ -16,12 +23,16 @@ use qrcode::{QrCode, render::svg};
 use serde::Serialize;
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
-    async_runtime::Mutex, webview::NewWindowResponse,
+    async_runtime::Mutex,
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    webview::NewWindowResponse,
 };
 use tauri_plugin_dialog::DialogExt;
 
 use crate::{
     core::Core,
+    deck_window::DeckWindow,
     discord::{DiscordState, Endpoints, Named, Sound},
     model::{Command, DeckState, Event, Position, Presentation},
     plugins::{Folders, PageOpener, PluginHost},
@@ -29,7 +40,6 @@ use crate::{
 };
 
 const EDITOR: &str = "editor";
-const DECK: &str = "deck";
 const EVENT: &str = "deck-event";
 const IMAGE_SCHEME: &str = "decklet-image";
 
@@ -169,25 +179,6 @@ fn qr_code(text: &str) -> Result<String> {
 }
 
 #[tauri::command]
-async fn open_virtual_deck(app: AppHandle, server: State<'_, Mutex<DeckServer>>) -> Reply {
-    if let Some(window) = app.get_webview_window(DECK) {
-        return window.unminimize().and_then(|()| window.show()).map_err(|error| error.to_string());
-    }
-    let url: Url = server.lock().await.local_url().parse().map_err(|_| "Adresse invalide.")?;
-    let origin = url.origin();
-    let builder = WebviewWindowBuilder::new(&app, DECK, WebviewUrl::External(url))
-        .title("Deck virtuel")
-        .inner_size(640.0, 460.0)
-        .min_inner_size(260.0, 200.0)
-        // Like a real deck: shortcuts and text must go to the app the user is working in, so
-        // clicking a key must not take the focus away from it.
-        .focusable(false)
-        .always_on_top(true)
-        .on_navigation(move |target| target.origin() == origin);
-    with_data_folder(builder).build().map(drop).map_err(|error| error.to_string())
-}
-
-#[tauri::command]
 fn open_config_folder(core: State<'_, Arc<Core>>) -> Reply {
     open::that_detached(core.files().root()).map_err(|error| error.to_string())
 }
@@ -295,6 +286,63 @@ fn plugin_folders(app: &tauri::App, home: &std::path::Path) -> Folders {
     Folders { bundled, user: home.join("plugins"), logs: home.join("logs") }
 }
 
+/// Brings the editor back, or opens it again after it was closed.
+fn show_editor(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(EDITOR) {
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return;
+    }
+    let app = app.clone();
+    // Creating a window while Windows waits for the answer to a click would block both.
+    tauri::async_runtime::spawn(async move {
+        let port = app.state::<Arc<PluginHost>>().port();
+        if let Err(error) = open_editor(&app, port) {
+            log::error!("editor not opened: {error:#}");
+        }
+    });
+}
+
+/// The icon next to the clock.
+fn add_tray(app: &AppHandle) -> Result<()> {
+    let menu = Menu::with_items(
+        app,
+        &[
+            &MenuItem::with_id(app, "editor", "Ouvrir Decklet", true, None::<&str>)?,
+            &MenuItem::with_id(app, "deck", "Afficher ou masquer le deck", true, None::<&str>)?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?,
+        ],
+    )?;
+    let icon = app.default_window_icon().context("no icon")?.clone();
+    TrayIconBuilder::new()
+        .icon(icon)
+        .tooltip("Decklet")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                show_editor(tray.app_handle());
+            }
+        })
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "editor" => show_editor(app),
+            "deck" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let is_open = app.state::<Arc<Core>>().deck_settings().is_open;
+                    if let Err(error) = deck_window::set_open(&app, !is_open).await {
+                        log::error!("deck not shown: {error:#}");
+                    }
+                });
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .build(app)?;
+    Ok(())
+}
+
 fn open_editor(app: &AppHandle, plugin_port: u16) -> Result<()> {
     let builder = WebviewWindowBuilder::new(app, EDITOR, WebviewUrl::App("index.html".into()))
         .title("Decklet")
@@ -374,7 +422,24 @@ fn setup(app: &mut tauri::App) -> Result<()> {
     app.manage(core);
     app.manage(Mutex::new(server));
     app.manage(plugins);
+    app.manage(DeckWindow::default());
+    add_tray(&handle)?;
+    tauri::async_runtime::spawn(deck_window::watch(handle.clone()));
+    // Windows started Decklet by itself: the deck is enough.
+    if is_started_hidden(std::env::args()) {
+        return Ok(());
+    }
     open_editor(&handle, plugin_port)
+}
+
+#[cfg(windows)]
+fn is_started_hidden(mut arguments: impl Iterator<Item = String>) -> bool {
+    arguments.any(|argument| argument == startup::HIDDEN)
+}
+
+#[cfg(not(windows))]
+fn is_started_hidden(_: impl Iterator<Item = String>) -> bool {
+    false
 }
 
 pub fn run() {
@@ -383,10 +448,9 @@ pub fn run() {
     let mut builder = tauri::Builder::default();
     if custom_home().is_none() {
         // Must be the first plugin. A second launch shows the window of the first one.
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window(EDITOR) {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, arguments, _| {
+            if !is_started_hidden(arguments.into_iter()) {
+                show_editor(app);
             }
         }));
     }
@@ -424,13 +488,27 @@ pub fn run() {
             pick_program,
             get_server_info,
             set_lan_enabled,
-            open_virtual_deck,
             open_config_folder,
+            preferences::get_preferences,
+            preferences::change_preference,
+            preferences::set_deck_open,
+            preferences::quit,
         ])
         .on_window_event(|window, event| {
-            // The virtual deck does not keep the app alive on its own.
-            if window.label() == EDITOR && matches!(event, WindowEvent::Destroyed) {
-                window.app_handle().exit(0);
+            let app = window.app_handle();
+            match (window.label(), event) {
+                (EDITOR, WindowEvent::Destroyed) if !app.state::<Arc<Core>>().keeps_running() => app.exit(0),
+                (deck_window::LABEL, WindowEvent::CloseRequested { .. }) => {
+                    let app = app.clone();
+                    tauri::async_runtime::spawn(async move { deck_window::set_open(&app, false).await });
+                }
+                #[cfg(windows)]
+                (deck_window::LABEL, WindowEvent::Resized(_)) => {
+                    if let Ok(deck) = window.hwnd() {
+                        touch::resize(deck.0 as isize);
+                    }
+                }
+                _ => {}
             }
         })
         .setup(|app| {
@@ -443,6 +521,12 @@ pub fn run() {
         .expect("error while building the app");
 
     app.run(|app, event| {
+        // No code: the last window was closed. Decklet then stays next to the clock.
+        if let RunEvent::ExitRequested { code: None, api, .. } = &event
+            && app.try_state::<Arc<Core>>().is_some_and(|core| core.keeps_running())
+        {
+            api.prevent_exit();
+        }
         if let RunEvent::Exit = event {
             if let Some(plugins) = app.try_state::<Arc<PluginHost>>() {
                 let _ = tauri::async_runtime::block_on(async {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-change-preference"
+description = "Enables the change_preference command without any pre-configured scope."
+commands.allow = ["change_preference"]
+
+[[permission]]
+identifier = "deny-change-preference"
+description = "Denies the change_preference command without any pre-configured scope."
+commands.deny = ["change_preference"]

@@ -14,7 +14,7 @@ Prérequis pour développer : Node 22+, Rust stable et, sous Windows, les outils
 | `npm run build` | Compile l'application et son installateur |
 | `npm run typecheck` | Vérifie les types de l'interface |
 | `npm test` | Tests du cœur Rust |
-| `npm run test:e2e` | Compile, puis pilote la vraie application (Windows) |
+| `npm run test:e2e` | Compile, puis pilote la vraie application (Windows), avec de vrais touchers |
 
 ## Organisation
 
@@ -37,7 +37,12 @@ src-tauri/src/
     process.rs   lancement et arrêt des programmes
     server.rs    WebSocket et fichiers donnés aux plugins
     install.rs   paquets .streamDeckPlugin
-  lib.rs       fenêtres et commandes Tauri
+  lib.rs       fenêtres, icône près de l'horloge et commandes Tauri
+  deck_window.rs  fenêtre du deck : ordinaire, ou plein écran sur l'écran choisi
+  touch.rs     toucher natif du deck (Windows)
+  screens.rs   écrans du PC, et lequel est tactile
+  preferences.rs  réglages de l'application
+  startup.rs   lancement avec Windows
 src/shared/    types partagés de l'interface
 src/renderer/  éditeur et page du deck virtuel
 plugins/       plugins livrés avec l'application, dont l'exemple « Compteur »
@@ -45,6 +50,17 @@ plugins/       plugins livrés avec l'application, dont l'exemple « Compteur »
 
 Pour ajouter une action native : `actions/builtin.rs`, un module dans `actions/`,
 `src/shared/actions.ts`, puis son formulaire dans `action-settings.tsx`.
+
+## Écran tactile
+
+**Réglages**, puis **Écran du deck** : le deck remplit cet écran, revient au prochain démarrage, et suit l'écran s'il est
+débranché puis rebranché. Un doigt appuie, glisser change de page, plusieurs doigts appuient sur plusieurs touches.
+
+Windows transforme d'habitude un toucher en souris : le curseur saute sous le doigt et sort du jeu en cours. Une fenêtre
+invisible, posée sur la page du deck (`touch.rs`), reçoit donc les doigts avant lui et les transmet à la page. Elle ne
+prend jamais le focus. Le deck porte la marque `DeckletDeck` : [TouchIsole](docs/plan.md) la reconnaît et lui laisse la place.
+
+Fermer l'éditeur laisse Decklet près de l'horloge. Clic droit sur l'icône, puis **Quitter**, pour tout arrêter.
 
 ## Plugins Stream Deck
 
@@ -89,10 +105,18 @@ Les réglages des actions sont enregistrés en clair, y compris les en-têtes HT
 
 ## Avancement
 
-- [x] Étape 1 : grille, profils, pages, deck virtuel
-- [x] Étape 2 : actions natives, dossiers
-- [x] Étape 3 : plugins Stream Deck SDK
-- [ ] Étape 4 : matériel (`DeckDevice`)
+- [x] Grille, profils, pages, deck virtuel
+- [x] Actions natives, dossiers
+- [x] Plugins Stream Deck SDK, Discord
+
+La suite est dans [docs/plan.md](docs/plan.md) :
+
+- [ ] Étape 1 : écran tactile (à valider)
+- [ ] Étape 2 : look « Console »
+- [ ] Étape 3 : bibliothèque d'icônes
+- [ ] Étape 4 : son, musique, état du PC
+- [ ] Étape 5 : touches avancées
+- [ ] Étape 6 : profils, OBS, installateur
 
 ## Crédits
 
