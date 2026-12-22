@@ -60,12 +60,13 @@ export function GridView({ state, page, screen, selected, pressed, feedback, dis
           >
             <div className="deck-page">
               <KeyGrid page={page} grid={grid}>
-                {(position, keyData, style) => (
+                {(position, keyData, style, size) => (
                   <Cell
                     key={position}
                     position={position}
                     keyData={keyData}
                     style={style}
+                    size={size}
                     selected={position === selected}
                     pressed={pressed.has(`${page.id}/${position}`)}
                     outcome={feedback.get(keyData?.id ?? '')}
@@ -117,6 +118,7 @@ interface CellProps {
   position: string;
   keyData: Key | undefined;
   style: CSSProperties;
+  size: Grid;
   selected: boolean;
   pressed: boolean;
   outcome: Outcome | undefined;
@@ -124,7 +126,7 @@ interface CellProps {
   onDelete: () => void;
 }
 
-function Cell({ position, keyData, style, selected, pressed, outcome, onSelect, onDelete }: CellProps) {
+function Cell({ position, keyData, style, size, selected, pressed, outcome, onSelect, onDelete }: CellProps) {
   const data: DragSource | undefined = keyData && { kind: 'key', position, keyData };
   const draggable = useDraggable({ id: `key:${position}`, disabled: !keyData, ...(data ? { data } : {}) });
   const droppable = useDroppable({ id: position });
@@ -153,7 +155,7 @@ function Cell({ position, keyData, style, selected, pressed, outcome, onSelect, 
       style={{ ...style, opacity: draggable.isDragging ? 0.3 : undefined }}
     >
       {keyData ? (
-        <KeyFace keyData={keyData} imageUrl={editorImageUrl} isPressed={pressed} outcome={outcome} />
+        <KeyFace keyData={keyData} size={size} imageUrl={editorImageUrl} isPressed={pressed} outcome={outcome} />
       ) : (
         <span className="slot size-full"><Plus className="slot-plus" /></span>
       )}

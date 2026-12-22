@@ -331,7 +331,14 @@ impl DeckStore {
         if key.action_id == builtin::FOLDER {
             create_folder(profile, page_id, &mut key);
         }
+        let grid = profile.grid;
         let page = profile.page_mut(page_id).ok_or("Page introuvable.")?;
+        if key.size == Size::default() {
+            let normal = std::mem::replace(&mut key.size, builtin::preferred_size(&key.action_id));
+            if !key.fits(position, grid) || page.keys.iter().any(|(at, other)| key.overlaps(position, other, *at)) {
+                key.size = normal;
+            }
+        }
         page.keys.insert(position, key);
         Ok(())
     }

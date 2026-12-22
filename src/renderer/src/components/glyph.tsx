@@ -1,11 +1,13 @@
 import {
-  AudioLines, CircleHelp, CornerUpLeft, FileStack, Folder, Globe, HeadphoneOff, Headphones, Keyboard, Layers, Mic, MicOff,
-  Music, Phone, PhoneOff, Puzzle, Radio, RadioTower, Rocket, ScreenShare, SlidersHorizontal, User, Video, Volume2,
+  Activity, AudioLines, CircleHelp, CornerUpLeft, FileStack, Folder, Globe, HeadphoneOff, Headphones, Keyboard, Layers, Mic, MicOff,
+  Music, Pause, Phone, PhoneOff, Play, Puzzle, Radio, RadioTower, Rocket, ScreenShare, SkipBack, SkipForward, SlidersHorizontal,
+  SlidersVertical, Speaker, User, Video, Volume1, Volume2, VolumeX,
   type LucideIcon,
 } from 'lucide-react';
 
 /** The drawings of the built-in actions, under the names used by the core. */
 const SYMBOLS: Record<string, LucideIcon> = {
+  activity: Activity,
   'audio-lines': AudioLines,
   'corner-up-left': CornerUpLeft,
   'file-stack': FileStack,
@@ -18,17 +20,25 @@ const SYMBOLS: Record<string, LucideIcon> = {
   mic: Mic,
   'mic-off': MicOff,
   music: Music,
+  pause: Pause,
   phone: Phone,
   'phone-off': PhoneOff,
+  play: Play,
   puzzle: Puzzle,
   radio: Radio,
   'radio-tower': RadioTower,
   rocket: Rocket,
   'screen-share': ScreenShare,
+  'skip-back': SkipBack,
+  'skip-forward': SkipForward,
   'sliders-horizontal': SlidersHorizontal,
+  'sliders-vertical': SlidersVertical,
+  speaker: Speaker,
   user: User,
   video: Video,
+  'volume-1': Volume1,
   'volume-2': Volume2,
+  'volume-x': VolumeX,
 };
 
 /** Drawn as large as the text around it. */

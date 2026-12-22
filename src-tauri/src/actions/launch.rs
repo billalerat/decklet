@@ -51,6 +51,15 @@ pub async fn open(target: PathBuf, args: String) -> Result<(), String> {
         .map_err(|error| error.to_string())?
 }
 
+/// Opens the task manager of Windows.
+pub async fn task_manager() -> ActionResult {
+    if !cfg!(windows) {
+        return Err("Disponible sous Windows seulement.".into());
+    }
+    open("taskmgr.exe".into(), String::new()).await?;
+    Ok("Gestionnaire des tâches ouvert.".into())
+}
+
 async fn run_command(command: &str) -> ActionResult {
     let command = command.trim();
     if command.is_empty() {

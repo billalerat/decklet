@@ -40,9 +40,9 @@ export function PageStrip({ pages, grid, active, dispatch }: Props) {
           <DeckPanel rail={null}>
             <div className="deck-page">
               <KeyGrid page={page} grid={grid}>
-                {(position, keyData, style) =>
+                {(position, keyData, style, size) =>
                   keyData ? (
-                    <span key={position} style={style}><KeyFace keyData={keyData} imageUrl={editorImageUrl} /></span>
+                    <span key={position} style={style}><KeyFace keyData={keyData} size={size} imageUrl={editorImageUrl} /></span>
                   ) : (
                     <span key={position} className="slot" style={style} />
                   )

@@ -10,5 +10,6 @@ declare module 'react' {
     '--rows'?: number;
     '--cap'?: string;
     '--shape'?: string;
+    '--volume'?: number;
   }
 }

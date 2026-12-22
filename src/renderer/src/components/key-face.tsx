@@ -1,21 +1,26 @@
 import { Check, TriangleAlert } from 'lucide-react';
 import { BUILTIN_ACTIONS } from '@shared/actions';
-import type { Key } from '@shared/model';
+import type { Grid, Key } from '@shared/model';
 import type { Outcome } from '@shared/protocol';
 import { Glyph } from './glyph';
 import { InkImage } from './ink-image';
 import { useActionName, usePresentation } from './use-presentation';
+import { MixerPanel, MonitorFace, PlayerPanel } from './widgets';
 
 interface Props {
   keyData: Key;
+  /** Cells covered on the grid. */
+  size?: Grid;
   imageUrl: (file: string) => string;
   isPressed?: boolean;
   /** Result of the last press, shown for a moment. */
   outcome?: Outcome | undefined;
 }
 
+const ONE_CELL: Grid = { columns: 1, rows: 1 };
+
 /** A moulded key: its lamp, its drawing and its text. Shared by the editor and the virtual deck. */
-export function KeyFace({ keyData, imageUrl, isPressed = false, outcome }: Props) {
+export function KeyFace({ keyData, size = ONE_CELL, imageUrl, isPressed = false, outcome }: Props) {
   const { displays, actions } = usePresentation();
   const { icon, background, actionId } = keyData;
   const display = displays.get(keyData.id);
@@ -36,6 +41,17 @@ export function KeyFace({ keyData, imageUrl, isPressed = false, outcome }: Props
     'data-dimmed': isDimmed,
     style: { '--cap': background },
   };
+
+  const widget = display?.widget;
+  if (widget?.kind === 'mixer') return <MixerPanel channels={widget.channels} size={size} />;
+  if (widget?.kind === 'player') return <PlayerPanel player={widget} size={size} isPressed={isPressed} outcome={outcome} />;
+  if (widget?.kind === 'monitor') {
+    return (
+      <span {...props}>
+        <MonitorFace gauges={widget.gauges} history={widget.history} title={keyData.title} />
+      </span>
+    );
+  }
 
   // Pictures are little screens set in the key, with the text over them like on a real deck.
   if (image) {

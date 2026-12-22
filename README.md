@@ -45,6 +45,13 @@ src-tauri/src/
     mod.rs       catalogue : icônes libres et packs de l'utilisateur
     search.rs    recherche, avec le dictionnaire `french.txt`
     packs.rs     `.streamDeckIconPack`, `.sdIconPack`, `.streamDeckAction`, dossiers d'images
+  pc/          son, musique et capteurs du PC
+    mod.rs       surveillance, seulement pour ce que montrent les touches du profil
+    keys.rs      ce que ces touches affichent et font
+    audio.rs     volumes et périphériques (Core Audio)
+    media.rs     musique en cours, comme Windows la montre au-dessus du volume
+    sensors.rs   processeur, mémoire, carte NVIDIA (NVML)
+    fake.rs      faux PC pour les tests, absent de la version finale
   pictures.rs  style d'une image, icône d'un programme
   screens.rs   écrans du PC, et lequel est tactile
   preferences.rs  réglages de l'application
@@ -86,6 +93,19 @@ La recherche comprend le français (« épée » trouve « sword ») grâce à `
   Rien n'en est jamais copié dans l'installateur : la plupart de leurs licences l'interdisent.
 - Une icône choisie est copiée dans `config/images`. Un dessin d'une seule couleur prend celle du texte de la touche
   (`ink`), une image détourée est posée sur le plastique (`cutout`), une image pleine remplit la touche (`tile`).
+
+## Son, musique et état du PC
+
+- **Curseurs de volume** : tout le PC, le micro, une application, ou celle au premier plan (le jeu en cours). Glisser règle
+  le volume, toucher le nom coupe le son.
+- **Sortie audio** : Windows n'a pas de fonction documentée pour en changer. `audio.rs` utilise celle dont se servent tous
+  les outils de ce genre, inchangée depuis Windows 7.
+- **Musique en cours** : Apple Music, Spotify, navigateurs, tout ce qui se déclare à Windows.
+- **État du PC** : la température du processeur demande un pilote, Decklet ne l'affiche donc pas.
+
+Une touche vivante décrit ce qu'elle montre avec `Widget` (`model.rs`), dessiné par `components/widgets.tsx`. Les gestes
+sont dans `deck/use-deck-gestures.ts` : `data-slider` pour un curseur, `data-button` pour un bouton dans une touche.
+Les tests ne touchent jamais au vrai son : `DECKLET_FAKE_PC=1`.
 
 ## Plugins Stream Deck
 
@@ -138,8 +158,8 @@ La suite est dans [docs/plan.md](docs/plan.md) :
 
 - [x] Étape 1 : écran tactile
 - [x] Étape 2 : look « Console »
-- [ ] Étape 3 : bibliothèque d'icônes (à valider)
-- [ ] Étape 4 : son, musique, état du PC
+- [x] Étape 3 : bibliothèque d'icônes
+- [ ] Étape 4 : son, musique, état du PC (à valider)
 - [ ] Étape 5 : touches avancées
 - [ ] Étape 6 : profils, OBS, installateur
 

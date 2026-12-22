@@ -20,7 +20,7 @@ interface KeyGridProps {
   grid: Grid;
   testId?: string | undefined;
   /** Draws a cell: with its key, or free. `style` places it. */
-  children: (position: Position, key: Key | undefined, style: CSSProperties) => ReactNode;
+  children: (position: Position, key: Key | undefined, style: CSSProperties, size: Grid) => ReactNode;
 }
 
 export function KeyGrid({ page, grid, testId, children }: KeyGridProps) {
@@ -28,10 +28,11 @@ export function KeyGrid({ page, grid, testId, children }: KeyGridProps) {
     <div className="key-grid" data-testid={testId} style={{ '--columns': grid.columns, '--rows': grid.rows }}>
       {layout(page, grid).map(({ position, key, size }) => {
         const [column = 0, row = 0] = position.split(',').map(Number);
-        return children(position, key, {
+        const style = {
           gridColumn: `${column + 1} / span ${size.columns}`,
           gridRow: `${row + 1} / span ${size.rows}`,
-        });
+        };
+        return children(position, key, style, size);
       })}
     </div>
   );

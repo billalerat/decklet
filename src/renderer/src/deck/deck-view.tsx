@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { activePage, type Key, type Page, type Position } from '@shared/model';
+import { MIXER_ACTION } from '@shared/actions';
+import { activePage, type Grid, type Key, type Page, type Position } from '@shared/model';
 import type { Outcome } from '@shared/protocol';
 import { DeckPanel, KeyGrid, Rail } from '../components/deck-panel';
 import { KeyFace, useKeyLabel } from '../components/key-face';
@@ -52,6 +53,8 @@ export function DeckView() {
       send({ type: 'keyDown', pageId, position });
       return () => send({ type: 'keyUp', pageId, position });
     },
+    onSlide: (position, index, value) => page && send({ type: 'slide', pageId: page.id, position, index, value }),
+    onButton: (position, button) => page && send({ type: 'button', pageId: page.id, position, button }),
   });
 
   if (!state || !page) {
@@ -70,13 +73,14 @@ export function DeckView() {
     return (
       <div key={candidate.id} className="deck-page" style={{ left: `${offset * 100}%`, right: `${offset * -100}%` }} inert={!isShown} aria-hidden={!isShown}>
         <KeyGrid page={candidate} grid={grid} testId={isShown ? 'deck-grid' : undefined}>
-          {(position, key, style) =>
+          {(position, key, style, size) =>
             key ? (
               <DeckKey
                 key={position}
                 position={position}
                 keyData={key}
                 style={style}
+                size={size}
                 isPressed={isShown && pressed.has(position)}
                 outcome={feedback.get(key.id)}
               />
@@ -140,15 +144,24 @@ interface DeckKeyProps {
   position: Position;
   keyData: Key;
   style: CSSProperties;
+  size: Grid;
   isPressed: boolean;
   outcome: Outcome | undefined;
 }
 
-function DeckKey({ position, keyData, style, isPressed, outcome }: DeckKeyProps) {
+function DeckKey({ position, keyData, style, size, isPressed, outcome }: DeckKeyProps) {
   const keyLabel = useKeyLabel();
+  // The sliders of a mixer answer to fingers one by one: there is no key to press, nor a button to read out as one.
+  if (keyData.actionId === MIXER_ACTION) {
+    return (
+      <div data-key={position} data-press="none" role="group" aria-label={keyLabel(keyData)} className="min-h-0 min-w-0" style={style}>
+        <KeyFace keyData={keyData} size={size} imageUrl={deckImageUrl} />
+      </div>
+    );
+  }
   return (
     <button type="button" data-key={position} aria-label={keyLabel(keyData)} className="min-h-0 min-w-0" style={style}>
-      <KeyFace keyData={keyData} imageUrl={deckImageUrl} isPressed={isPressed} outcome={outcome} />
+      <KeyFace keyData={keyData} size={size} imageUrl={deckImageUrl} isPressed={isPressed} outcome={outcome} />
     </button>
   );
 }

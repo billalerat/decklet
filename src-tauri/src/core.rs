@@ -18,6 +18,7 @@ use crate::{
         ActionSettings, Command, DeckInput, DeckSettings, DeckState, Display, Event, Key, Outcome, PluginAction, PluginInfo,
         Position, Presentation, ServerSettings, Settings,
     },
+    pc::{self, Pc},
     store::{ConfigFiles, DeckStore},
 };
 
@@ -32,6 +33,7 @@ pub struct Core {
     changed: Notify,
     http: reqwest::Client,
     discord: Discord,
+    pc: Pc,
     plugins: Mutex<PluginView>,
 }
 
@@ -57,6 +59,7 @@ impl Core {
             events: broadcast::channel(EVENT_BUFFER).0,
             changed: Notify::new(),
             http,
+            pc: Pc::new(),
             plugins: Mutex::default(),
         }))
     }
@@ -71,6 +74,10 @@ impl Core {
 
     pub fn discord(&self) -> &Discord {
         &self.discord
+    }
+
+    pub fn pc(&self) -> &Pc {
+        &self.pc
     }
 
     pub fn publish_discord(&self) {
@@ -147,6 +154,20 @@ impl Core {
                     log::warn!("profile not shown: {error}");
                 }
             }
+            DeckInput::Slide { page_id, position, index, value } => {
+                let Some(key) = self.store().find_key(page_id, position).cloned() else { return };
+                let core = Arc::clone(self);
+                tokio::spawn(async move { pc::keys::slide(core.pc(), &key, index.into(), value).await });
+            }
+            DeckInput::Button { page_id, position, button } => {
+                let Some(key) = self.store().find_key(page_id, position).cloned() else { return };
+                let core = Arc::clone(self);
+                tokio::spawn(async move {
+                    if let Err(message) = pc::keys::press_button(core.pc(), &key, button).await {
+                        core.show_outcome(key.id, Outcome::Alert, message);
+                    }
+                });
+            }
         }
     }
 
@@ -176,6 +197,17 @@ impl Core {
 
     fn is_plugin_action(&self, action_id: &str) -> bool {
         builtin::find(action_id).is_none() && self.plugins().actions.iter().any(|action| action.id == action_id)
+    }
+
+    /// True when a key of the current profile is of this kind.
+    pub fn shows(&self, is_wanted: impl Fn(&Key) -> bool) -> bool {
+        self.store().active_profile().pages.iter().flat_map(|page| page.keys.values()).any(is_wanted)
+    }
+
+    /// The keys of the current profile that are of this kind.
+    pub fn keys(&self, is_wanted: impl Fn(&Key) -> bool) -> Vec<Key> {
+        let store = self.store();
+        store.active_profile().pages.iter().flat_map(|page| page.keys.values()).filter(|key| is_wanted(key)).cloned().collect()
     }
 
     pub fn key(&self, id: Uuid) -> Option<Key> {

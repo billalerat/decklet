@@ -4,6 +4,7 @@ mod deck_window;
 mod discord;
 mod library;
 mod model;
+mod pc;
 mod pictures;
 mod plugins;
 mod preferences;
@@ -425,7 +426,10 @@ fn setup(app: &mut tauri::App) -> Result<()> {
     });
     tauri::async_runtime::spawn(Arc::clone(&core).save_loop());
 
-    tauri::async_runtime::block_on(async { discord::start(&core) });
+    tauri::async_runtime::block_on(async {
+        discord::start(&core);
+        pc::start(&core);
+    });
 
     let folders = plugin_folders(app, &home);
     let pages = Box::new(HiddenWindows(handle.clone()));
@@ -519,6 +523,7 @@ pub fn run() {
             library::commands::add_icon_folder,
             library::commands::remove_icon_folder,
             library::commands::get_program_icon,
+            pc::commands::get_sound_choices,
         ])
         .on_window_event(|window, event| {
             let app = window.app_handle();

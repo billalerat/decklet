@@ -3,6 +3,25 @@ import type { Command, DeckState, Icon, ImageIcon, Position } from './model';
 
 export type Outcome = 'ok' | 'alert';
 
+export interface Channel {
+  name: string;
+  /** From 0 to 1. */
+  volume: number;
+  isMuted: boolean;
+  /** False while the program is closed. */
+  isAvailable: boolean;
+}
+
+/** Mirrors `Widget` in `src-tauri/src/model.rs`. */
+export type Widget =
+  | { kind: 'mixer'; channels: Channel[] }
+  | { kind: 'player'; title: string; artist: string; cover: string | null; isPlaying: boolean; isAvailable: boolean }
+  | { kind: 'monitor'; gauges: { name: string; value: number | null; text: string }[]; history: number[] };
+
+export type MediaCommand = 'toggle' | 'next' | 'previous';
+
+export type KeyButton = { kind: 'mute'; index: number } | { kind: 'media'; command: MediaCommand };
+
 /** What an action shows on its key. The user's own title and icon come first. */
 export interface Display {
   keyId: string;
@@ -14,6 +33,8 @@ export interface Display {
   light: 'off' | 'on' | 'alert';
   /** The state is unknown for now. */
   isDimmed: boolean;
+  /** Drawn in place of everything else. */
+  widget: Widget | null;
   /** Data URL. */
   image: string | null;
   showTitle: boolean;
@@ -82,7 +103,9 @@ export type DeckEvent =
 export type DeckInput =
   | { type: 'keyDown' | 'keyUp'; pageId: string; position: Position }
   | { type: 'showPage'; pageId: string }
-  | { type: 'showProfile'; profileId: string };
+  | { type: 'showProfile'; profileId: string }
+  | { type: 'slide'; pageId: string; position: Position; index: number; value: number }
+  | { type: 'button'; pageId: string; position: Position; button: KeyButton };
 
 export interface ServerInfo {
   lanEnabled: boolean;
@@ -135,6 +158,16 @@ export interface FoundIcon {
   pack: string | null;
 }
 
+/** Mirrors `src-tauri/src/pc/commands.rs`. */
+export interface SoundChoices {
+  outputs: Named[];
+  inputs: Named[];
+  /** Programs that make sound now, by file name. */
+  apps: Named[];
+  /** Identifiers of the programs that play music now. */
+  players: string[];
+}
+
 export interface IconSources {
   packs: { id: string; name: string; count: number }[];
   folders: string[];
@@ -179,6 +212,7 @@ export interface EditorApi {
   addIconFolder(): Promise<IconSources>;
   removeIconFolder(folder: string): Promise<IconSources>;
   getProgramIcon(path: string): Promise<Icon>;
+  getSoundChoices(): Promise<SoundChoices>;
   openConfigFolder(): Promise<void>;
   onEvent(listener: (event: DeckEvent) => void): () => void;
 }

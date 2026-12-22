@@ -15,10 +15,13 @@ export const BONE = '#d9d5c9';
 export const GRAPHITE = '#24282a';
 
 const SYSTEM = 'Système';
+const SOUND = 'Son et musique';
 const NAVIGATION = 'Navigation';
 const DISCORD = 'Discord';
 
 export const FOLDER_ACTION = 'decklet.nav.folder';
+export const MIXER_ACTION = 'decklet.audio.mixer';
+export const PLAYER_ACTION = 'decklet.media.player';
 
 // One action per line: a Rust test compares this list with its own.
 export const BUILTIN_ACTIONS: readonly ActionDefinition[] = [
@@ -26,6 +29,12 @@ export const BUILTIN_ACTIONS: readonly ActionDefinition[] = [
   { id: 'decklet.system.openUrl', name: 'Ouvrir une URL', category: SYSTEM, label: 'Site web', symbol: 'globe', background: BONE },
   { id: 'decklet.system.keys', name: 'Raccourci / texte', category: SYSTEM, label: 'Raccourci', symbol: 'keyboard', background: BONE },
   { id: 'decklet.system.http', name: 'Requête HTTP', category: SYSTEM, label: 'Requête', symbol: 'radio-tower', background: BONE },
+  { id: 'decklet.system.monitor', name: 'État du PC', category: SYSTEM, label: 'PC', symbol: 'activity', background: BONE },
+  { id: 'decklet.audio.mixer', name: 'Curseurs de volume', category: SOUND, label: 'Volumes', symbol: 'sliders-vertical', background: GRAPHITE },
+  { id: 'decklet.audio.volume', name: 'Volume', category: SOUND, label: 'Volume', symbol: 'volume-2', background: GRAPHITE },
+  { id: 'decklet.audio.device', name: 'Sortie audio', category: SOUND, label: 'Sortie audio', symbol: 'speaker', background: GRAPHITE },
+  { id: 'decklet.media.player', name: 'Musique en cours', category: SOUND, label: 'Musique', symbol: 'music', background: GRAPHITE },
+  { id: 'decklet.media.control', name: 'Commande de musique', category: SOUND, label: 'Lecture', symbol: 'play', background: GRAPHITE },
   { id: 'decklet.nav.page', name: 'Changer de page', category: NAVIGATION, label: 'Page', symbol: 'file-stack', background: BONE },
   { id: 'decklet.nav.folder', name: 'Ouvrir un dossier', category: NAVIGATION, label: 'Dossier', symbol: 'folder', background: BONE },
   { id: 'decklet.nav.back', name: 'Retour', category: NAVIGATION, label: 'Retour', symbol: 'corner-up-left', background: BONE },

@@ -40,6 +40,7 @@ export const api: EditorApi = {
   useIcon: (id) => invoke('use_icon', { id }),
   addIconFolder: () => invoke('add_icon_folder'),
   removeIconFolder: (folder) => invoke('remove_icon_folder', { folder }),
+  getSoundChoices: () => invoke('get_sound_choices'),
   getProgramIcon: (path) => invoke('get_program_icon', { path }),
   openConfigFolder: () => invoke('open_config_folder'),
   onEvent: (listener) => subscribe<DeckEvent>('deck-event', listener),

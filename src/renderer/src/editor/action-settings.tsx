@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { folderPage, type ActionSettings, type DeckState, type Key } from '@shared/model';
 import { api, errorMessage, type Dispatch } from './api';
 import { Choice, Field } from './form';
+import { SoundSettings } from './sound-settings';
 import { ShortcutInput, type Shortcut } from './shortcut-input';
 
 interface Props {
@@ -198,6 +199,6 @@ export function ActionSettingsForm({ state, pageId, position, keyData, dispatch,
     }
 
     default:
-      return null;
+      return <SoundSettings actionId={keyData.actionId} settings={draft} set={set} onError={onError} />;
   }
 }

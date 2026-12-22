@@ -1,9 +1,17 @@
 //! Catalogue of the built-in actions. Names and icons live in `src/shared/actions.ts`.
 
+use crate::model::Size;
+
 pub const RUN: &str = "decklet.system.run";
 pub const OPEN_URL: &str = "decklet.system.openUrl";
 pub const KEYS: &str = "decklet.system.keys";
 pub const HTTP: &str = "decklet.system.http";
+pub const MONITOR: &str = "decklet.system.monitor";
+pub const MIXER: &str = "decklet.audio.mixer";
+pub const VOLUME: &str = "decklet.audio.volume";
+pub const AUDIO_DEVICE: &str = "decklet.audio.device";
+pub const PLAYER: &str = "decklet.media.player";
+pub const MEDIA: &str = "decklet.media.control";
 pub const PAGE: &str = "decklet.nav.page";
 pub const FOLDER: &str = "decklet.nav.folder";
 pub const BACK: &str = "decklet.nav.back";
@@ -39,6 +47,12 @@ const ACTIONS: &[ActionDefinition] = &[
     ActionDefinition { id: OPEN_URL, background: BONE },
     ActionDefinition { id: KEYS, background: BONE },
     ActionDefinition { id: HTTP, background: BONE },
+    ActionDefinition { id: MONITOR, background: BONE },
+    ActionDefinition { id: MIXER, background: GRAPHITE },
+    ActionDefinition { id: VOLUME, background: GRAPHITE },
+    ActionDefinition { id: AUDIO_DEVICE, background: GRAPHITE },
+    ActionDefinition { id: PLAYER, background: GRAPHITE },
+    ActionDefinition { id: MEDIA, background: GRAPHITE },
     ActionDefinition { id: PAGE, background: BONE },
     ActionDefinition { id: FOLDER, background: BONE },
     ActionDefinition { id: BACK, background: BONE },
@@ -54,6 +68,15 @@ const ACTIONS: &[ActionDefinition] = &[
     ActionDefinition { id: DISCORD_CAMERA, background: GRAPHITE },
     ActionDefinition { id: DISCORD_SOUND, background: GRAPHITE },
 ];
+
+/// How large a new key is, when there is room.
+pub fn preferred_size(id: &str) -> Size {
+    match id {
+        MIXER => Size { columns: 2, rows: 2 },
+        PLAYER => Size { columns: 2, rows: 1 },
+        _ => Size::default(),
+    }
+}
 
 pub fn find(id: &str) -> Option<&'static ActionDefinition> {
     ACTIONS.iter().find(|action| action.id == id)

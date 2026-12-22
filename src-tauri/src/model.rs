@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, fmt, path::PathBuf, str::FromStr, sync::Arc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
 use uuid::Uuid;
 
-use crate::discord::DiscordState;
+use crate::{discord::DiscordState, pc::MediaCommand};
 
 pub const MAX_COLUMNS: u8 = 12;
 pub const MAX_ROWS: u8 = 8;
@@ -418,6 +418,45 @@ pub enum Light {
     Alert,
 }
 
+/// A key that draws more than an icon and a text.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Widget {
+    /// Sliders, side by side.
+    Mixer { channels: Vec<Channel> },
+    /// `cover` is a data URL.
+    Player { title: String, artist: String, cover: Option<Arc<str>>, is_playing: bool, is_available: bool },
+    /// Bars, or one number with its last values.
+    Monitor { gauges: Vec<Gauge>, history: Vec<u8> },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Channel {
+    pub name: String,
+    /// From 0 to 1.
+    pub volume: f32,
+    pub is_muted: bool,
+    /// False while the program is closed.
+    pub is_available: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Gauge {
+    pub name: String,
+    /// From 0 to 100. None when this PC does not say.
+    pub value: Option<f32>,
+    pub text: String,
+}
+
+/// A button drawn inside a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum KeyButton {
+    Mute { index: u8 },
+    Media { command: MediaCommand },
+}
+
 /// What an action shows on its key. The user's own title and icon come first.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -431,6 +470,8 @@ pub struct Display {
     pub light: Light,
     /// Faded: the state is unknown for now.
     pub is_dimmed: bool,
+    /// Drawn in place of everything else.
+    pub widget: Option<Widget>,
     /// Data URL, for the plugins.
     pub image: Option<Arc<str>>,
     pub show_title: bool,
@@ -470,11 +511,14 @@ pub struct Presentation {
 }
 
 /// What a deck sends to the core.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum DeckInput {
     KeyDown { page_id: Uuid, position: Position },
     KeyUp { page_id: Uuid, position: Position },
     ShowPage { page_id: Uuid },
     ShowProfile { profile_id: Uuid },
+    /// A slider of a key, from 0 to 1.
+    Slide { page_id: Uuid, position: Position, index: u8, value: f32 },
+    Button { page_id: Uuid, position: Position, button: KeyButton },
 }

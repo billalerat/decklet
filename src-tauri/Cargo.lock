@@ -844,7 +844,7 @@ dependencies = [
 
 [[package]]
 name = "decklet"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -877,6 +877,7 @@ dependencies = [
  "uuid",
  "webview2-com",
  "windows 0.62.2",
+ "windows-future 0.3.2",
  "windows-sys 0.101.0",
  "zip",
 ]

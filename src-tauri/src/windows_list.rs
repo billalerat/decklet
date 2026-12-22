@@ -1,7 +1,11 @@
 //! The windows open on this PC, from front to back.
 
+use std::{ffi::c_void, sync::Once};
+
 use windows_sys::{
     Win32::{
+        Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW},
+        System::Com::CoIncrementMTAUsage,
         Foundation::{CloseHandle, HWND, LPARAM},
         Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
         System::Threading::{AttachThreadInput, GetCurrentThreadId, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
@@ -93,8 +97,59 @@ fn is_application(handle: isize) -> bool {
     }
 }
 
+/// Makes COM ready on every thread that did not start it itself.
+pub fn use_com() {
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| {
+        let mut cookie = std::ptr::null_mut();
+        // SAFETY: a plain call. The cookie is dropped on purpose: COM stays ready until the end.
+        unsafe { CoIncrementMTAUsage(&mut cookie) };
+    });
+}
+
+/// File name of the program the user is in. Looking at Decklet does not count.
+pub fn front_program() -> Option<String> {
+    let mut process = 0;
+    // SAFETY: a plain query, that writes the process here.
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut process) };
+    if process == 0 || process == std::process::id() {
+        process = last_application(|_| false)?.process;
+    }
+    program_name(process)
+}
+
+/// Name a program gives itself, such as "Google Chrome" for "chrome.exe".
+pub fn program_title(process: u32) -> Option<String> {
+    let path: Vec<u16> = program_path(process)?.encode_utf16().chain([0]).collect();
+    // SAFETY: the buffer has the size Windows asked for, and what it points to is read before it is freed.
+    unsafe {
+        let size = GetFileVersionInfoSizeW(path.as_ptr(), std::ptr::null_mut());
+        let mut data = vec![0_u8; size as usize];
+        if size == 0 || GetFileVersionInfoW(path.as_ptr(), 0, size, data.as_mut_ptr().cast()) == 0 {
+            return None;
+        }
+        let find = |name: &str| {
+            let name: Vec<u16> = name.encode_utf16().chain([0]).collect();
+            let (mut start, mut length) = (std::ptr::null_mut::<c_void>(), 0);
+            let is_found = VerQueryValueW(data.as_ptr().cast(), name.as_ptr(), &mut start, &mut length) != 0;
+            (is_found && length > 0).then_some((start.cast::<u16>(), length as usize))
+        };
+        // The texts are filed under a language and a character set.
+        let (languages, _) = find(r"\VarFileInfo\Translation")?;
+        let (language, charset) = (*languages, *languages.add(1));
+        let (text, length) = find(&format!(r"\StringFileInfo\{language:04x}{charset:04x}\FileDescription"))?;
+        let text = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
+        let text = text.trim_matches(['\0', ' ']);
+        (!text.is_empty()).then(|| text.to_owned())
+    }
+}
+
 /// File name of a program, such as "Discord.exe".
 pub fn program_name(process: u32) -> Option<String> {
+    program_path(process)?.rsplit('\\').next().map(str::to_owned)
+}
+
+fn program_path(process: u32) -> Option<String> {
     // SAFETY: the handle is closed below, and the buffer length is given to the function.
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process);
@@ -105,8 +160,7 @@ pub fn program_name(process: u32) -> Option<String> {
         let mut length = path.len() as u32;
         let is_known = QueryFullProcessImageNameW(handle, 0, path.as_mut_ptr(), &mut length) != 0;
         CloseHandle(handle);
-        let path = is_known.then(|| String::from_utf16_lossy(&path[..length as usize]))?;
-        path.rsplit('\\').next().map(str::to_owned)
+        is_known.then(|| String::from_utf16_lossy(&path[..length as usize]))
     }
 }
 
@@ -149,6 +203,8 @@ mod tests {
     fn describes_this_pc() {
         assert!(screen_count() >= 1);
         assert!(program_name(std::process::id()).unwrap().starts_with("decklet"));
+        let explorer = all().into_iter().find(|window| program_name(window.process).is_some_and(|name| name.eq_ignore_ascii_case("explorer.exe")));
+        assert!(explorer.is_none_or(|window| program_title(window.process).is_some()));
         let first = last_application(|_| false);
         if let Some(first) = first {
             assert_ne!(last_application(|process| process == first.process).map(|next| next.process), Some(first.process));

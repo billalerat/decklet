@@ -1,6 +1,6 @@
 import { Play, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { BUILTIN_ACTIONS, isBuiltin, isDiscord, listActions } from '@shared/actions';
+import { BUILTIN_ACTIONS, MIXER_ACTION, PLAYER_ACTION, isBuiltin, isDiscord, listActions } from '@shared/actions';
 import { activePage, type DeckState, type Key, type KeyPatch } from '@shared/model';
 import type { DiscordState, Outcome } from '@shared/protocol';
 import { usePresentation } from '../components/use-presentation';
@@ -84,9 +84,11 @@ function KeyForm({ state, discord, lastResult, pageId, position, keyData, dispat
             Le plugin de cette touche n’est pas installé. Elle remarchera, avec ses réglages, dès qu’il le sera.
           </p>
         )}
-        <button type="button" className="control flex items-center justify-center gap-2" onClick={test}>
-          <Play size={14} /> Tester
-        </button>
+        {keyData.actionId !== MIXER_ACTION && (
+          <button type="button" className="control flex items-center justify-center gap-2" onClick={test}>
+            <Play size={14} /> Tester
+          </button>
+        )}
         {lastResult?.message && (
           <p role="status" className={`text-xs ${lastResult.outcome === 'ok' ? 'text-muted' : 'text-danger'}`}>
             {lastResult.message}
@@ -96,32 +98,37 @@ function KeyForm({ state, discord, lastResult, pageId, position, keyData, dispat
 
       <hr className="border-line" />
 
-      <label className="flex flex-col gap-1.5">
-        <span className="field-label">Titre</span>
-        <textarea
-          rows={2}
-          maxLength={120}
-          disabled={!canSetTitle}
-          placeholder={canSetTitle ? defaultLabel : 'Géré par le plugin'}
-          className="control h-auto resize-none py-1.5"
-          value={title}
-          onChange={(event) => {
-            setTitle(event.target.value);
-            update({ title: event.target.value });
-          }}
-        />
-      </label>
+      {/* These two draw everything themselves. */}
+      {keyData.actionId !== MIXER_ACTION && keyData.actionId !== PLAYER_ACTION && (
+        <>
+          <label className="flex flex-col gap-1.5">
+            <span className="field-label">Titre</span>
+            <textarea
+              rows={2}
+              maxLength={120}
+              disabled={!canSetTitle}
+              placeholder={canSetTitle ? defaultLabel : 'Géré par le plugin'}
+              className="control h-auto resize-none py-1.5"
+              value={title}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                update({ title: event.target.value });
+              }}
+            />
+          </label>
 
-      <IconPicker
-        icon={keyData.icon}
-        onChange={(icon, color = null) => {
-          setBrand(color);
-          update({ icon });
-        }}
-        onError={onError}
-      />
+          <IconPicker
+            icon={keyData.icon}
+            onChange={(icon, color = null) => {
+              setBrand(color);
+              update({ icon });
+            }}
+            onError={onError}
+          />
 
-      <ColorPicker value={keyData.background} brand={brand} onChange={(background) => update({ background })} />
+          <ColorPicker value={keyData.background} brand={brand} onChange={(background) => update({ background })} />
+        </>
+      )}
       <SizePicker
         grid={state.profile.grid}
         size={keyData.size ?? { columns: 1, rows: 1 }}

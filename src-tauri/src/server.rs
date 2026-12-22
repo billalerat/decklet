@@ -280,7 +280,7 @@ async fn serve_client(
                         let is_valid = match input {
                             DeckInput::KeyDown { page_id, position } => held.insert((page_id, position)),
                             DeckInput::KeyUp { page_id, position } => held.remove(&(page_id, position)),
-                            DeckInput::ShowPage { .. } | DeckInput::ShowProfile { .. } => true,
+                            _ => true,
                         };
                         if is_valid {
                             context.core.handle_input(input);

@@ -34,6 +34,7 @@ fn main() {
         "add_icon_folder",
         "remove_icon_folder",
         "get_program_icon",
+        "get_sound_choices",
     ]);
     // Without `supportedOS`, Windows ignores the transparency of the window that receives touches.
     let windows = tauri_build::WindowsAttributes::new().app_manifest(include_str!("app.manifest"));

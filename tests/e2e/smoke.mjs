@@ -55,7 +55,8 @@ class Session {
         ...process.env,
         DECKLET_HOME: this.home,
         DECKLET_TEST_PICK: this.home,
-        // Never the real Discord of this PC.
+        // Never the real sound and music of this PC, nor its real Discord.
+        DECKLET_FAKE_PC: '1',
         DECKLET_DISCORD_PIPE: this.discord?.pipe ?? `decklet-none-${port}-`,
         DECKLET_DISCORD_API: this.discord?.api ?? 'http://127.0.0.1:1',
         DECKLET_PICKER_PROCESS: String(this.discord?.pickerProcess ?? 0),
@@ -115,7 +116,7 @@ const shot = (page, name) => (shots ? page.screenshot({ path: join(shots, `${nam
 function tools(session) {
   const { editor } = session;
   const label = (position) => cell(editor, position).getAttribute('aria-label');
-  const palette = (name) => editor.locator('aside').first().getByRole('button', { name });
+  const palette = (name) => editor.locator('aside').first().getByRole('button', { name, exact: true });
   const place = async (position, action) => {
     await cell(editor, position).click();
     await palette(action).click();
@@ -419,6 +420,76 @@ const scenarios = {
     step('enregistrer un raccourci');
   },
 
+  async sound({ editor, place, openDeck, step }) {
+    await place('0,0', 'Curseurs de volume');
+    await place('2,0', 'Musique en cours');
+    await place('4,0', 'État du PC');
+    await place('2,1', 'Volume');
+    await editor.getByLabel('De combien').fill('20');
+    await place('3,1', 'Commande de musique');
+    await editor.getByRole('button', { name: 'Suivant', exact: true }).click();
+    await place('4,1', 'Sortie audio');
+    await editor.getByRole('combobox', { name: /^Sortie/ }).selectOption({ label: 'Haut-parleurs (Petit ampli)' });
+    await editor.getByLabel('Revenir à').selectOption({ label: 'Casque (Sans fil)' });
+    await cell(editor, '4,1').getByText('Petit ampli').waitFor();
+    const deck = await openDeck();
+    const key = (position) => deck.locator(`[data-key="${position}"]`);
+    const values = () => key('0,0').locator('.fader-value').allInnerTexts();
+    await until('levels', async () => (await values()).join() === '72 %,80 %,50 %');
+    step('trois curseurs : PC, jeu au premier plan, Discord');
+
+    const cap = await key('0,0').locator('.fader-cap').nth(2).boundingBox();
+    const track = await key('0,0').locator('.fader-track').nth(2).boundingBox();
+    const [x, y] = [cap.x + cap.width / 2, cap.y + cap.height / 2];
+    await deck.mouse.move(x, y + 8); // not quite in the middle: nothing may jump
+    await deck.mouse.down();
+    await pause(150);
+    assert.equal((await values())[2], '50 %');
+    await deck.mouse.move(x + 60, y + 8 - track.height * 0.2, { steps: 5 });
+    await until('slider moved', async () => (await values())[2] === '70 %');
+    await deck.mouse.up();
+    await pause(900); // the finger no longer decides
+    const level = await key('0,0').locator('.fader').nth(2).evaluate((fader) => [getComputedStyle(fader).getPropertyValue('--level'), fader.dataset.held]);
+    assert.ok(Math.abs(level[0] - 0.7) < 0.01 && level[1] === undefined, String(level));
+    assert.deepEqual((await values()).slice(0, 2), ['72 %', '80 %']);
+    await key('0,0').locator('.fader-label').first().click();
+    await until('muted', async () => (await values())[0] === 'Coupé');
+    await shot(deck, 'sound-deck');
+    await shot(editor, 'sound');
+    await key('0,0').locator('.fader-label').first().click();
+    await until('sound again', async () => (await values())[0] === '72 %');
+    step('glisser un curseur, couper et remettre le son');
+
+    await key('2,1').click();
+    await key('2,1').getByText('92 %').waitFor();
+    assert.equal((await values())[0], '92 %');
+    await key('4,1').click();
+    await key('4,1').getByText('Sans fil').waitFor();
+    step('volume par étapes, changer de sortie audio');
+
+    await key('2,0').getByText('Premier titre').waitFor();
+    await key('2,0').locator('img').waitFor();
+    await key('2,0').click();
+    await key('2,0').locator('[data-playing="false"]').waitFor();
+    await key('3,1').click();
+    await key('2,0').getByText('Un deuxième titre').waitFor();
+    await key('4,0').getByText('88 %').waitFor();
+    step('musique : pause, suivant, pochette ; état du PC');
+
+    await cell(editor, '2,1').click();
+    await editor.getByRole('button', { name: 'Supprimer la touche' }).click();
+    await cell(editor, '3,1').click();
+    await editor.getByRole('button', { name: 'Supprimer la touche' }).click();
+    await cell(editor, '2,0').click();
+    await editor.getByRole('button', { name: '2 sur 2' }).click();
+    await key('2,0').locator('[data-shape="large"]').waitFor();
+    await key('2,0').locator('[data-command="previous"]').click();
+    await key('2,0').getByText('Premier titre').waitFor();
+    assert.equal(await key('2,0').locator('.panel').getAttribute('data-playing'), 'false', 'the button acts instead of the key');
+    await shot(deck, 'sound-tall');
+    step('grande touche de musique : bouton précédent');
+  },
+
   async icons({ session, editor, home, label, place, openDeck, step }) {
     const results = editor.getByRole('group', { name: 'Icônes trouvées' });
     const search = (text) => editor.getByLabel('Chercher une icône').fill(text);
@@ -580,6 +651,18 @@ const scenarios = {
     const both = await touch([first, [...first, 200]], [last, [...last, 200]]);
     assert.deepEqual(both.toSorted(), ['pointerdown touch 0,0', 'pointerdown touch 4,2', 'pointerup touch', 'pointerup touch']);
     step('deux doigts, deux touches');
+
+    await place('0,1', 'Curseurs de volume');
+    const fader = deck.locator('.fader').first();
+    const level = () => fader.evaluate((element) => Number(getComputedStyle(element).getPropertyValue('--level')));
+    await until('slider drawn', async () => (await level()) > 0.7);
+    const start = await at(deck.locator('.fader-cap').first());
+    const { height } = await deck.locator('.fader-track').first().boundingBox();
+    const scale = await deck.evaluate(() => devicePixelRatio);
+    await touch([start, [start[0] + 90, start[1] + Math.round(height * scale * 0.5), 200]]);
+    assert.ok(Math.abs((await level()) - 0.22) < 0.04, `level ${await level()}`);
+    assert.ok(await isOnPage(deck, 'Page 1'), 'moving a slider must not change page');
+    step('glisser un curseur au doigt, sans changer de page');
 
     await pause(1600); // the previous outcomes fade
     await touch([last, [last[0] - 300, last[1], 120]]);

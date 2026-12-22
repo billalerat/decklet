@@ -37,6 +37,7 @@
     "allow-use-icon",
     "allow-add-icon-folder",
     "allow-remove-icon-folder",
-    "allow-get-program-icon"
+    "allow-get-program-icon",
+    "allow-get-sound-choices"
   ]
 }
