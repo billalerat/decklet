@@ -1,11 +1,14 @@
 mod files;
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 
 use anyhow::Result;
 use uuid::Uuid;
 
-pub use files::ConfigFiles;
+pub use files::{ConfigFiles, MAX_IMAGE_BYTES};
 
 use crate::{
     actions::{self, builtin},
@@ -94,6 +97,10 @@ impl DeckStore {
 
     pub fn deck(&self) -> &DeckSettings {
         &self.settings.deck
+    }
+
+    pub fn icon_folders(&self) -> &[PathBuf] {
+        &self.settings.icon_folders
     }
 
     pub fn keeps_running(&self) -> bool {
@@ -233,6 +240,10 @@ impl DeckStore {
             Command::PageRename { page_id, name } => {
                 let name = clean_name(&name)?;
                 self.edit_page(page_id)?.name = name;
+            }
+            Command::PageSetIcon { page_id, icon } => {
+                icon.as_ref().map_or(Ok(()), Icon::validate)?;
+                self.edit_page(page_id)?.icon = icon;
             }
             Command::PageDelete { page_id } => self.delete_page(page_id)?,
             Command::PageActivate { page_id } => {
@@ -596,6 +607,7 @@ fn default_settings() -> Settings {
             token: format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple()),
         },
         deck: DeckSettings::default(),
+        icon_folders: Vec::new(),
         keep_running: true,
     }
 }

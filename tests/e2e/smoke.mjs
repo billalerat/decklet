@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cp, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -386,14 +386,14 @@ const scenarios = {
     step('glisser une action sur une case');
 
     await editor.getByLabel('Titre').fill('Mon script');
-    await editor.getByLabel('Icône 🎬').click();
+    await editor.getByLabel('Emoji').fill('🎬');
     await until('title shown', async () => (await label('0,0')).startsWith('Mon script'));
     await until('icon shown', async () => (await cell(editor, '0,0').innerText()).includes('🎬'));
     step('modifier le titre et l’icône');
 
-    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
     await writeFile(join(home, 'icon.png'), Buffer.from(png, 'base64'));
-    await editor.getByRole('button', { name: 'Image' }).click();
+    await editor.getByRole('button', { name: 'Image du PC' }).click();
     await until('image loaded', () =>
       cell(editor, '0,0').locator('img').evaluate((img) => img.naturalWidth > 0, null, { timeout: 200 }).catch(() => false));
     step('choisir une image locale');
@@ -417,6 +417,74 @@ const scenarios = {
     await editor.getByText('Ctrl + Maj + M').waitFor();
     await shot(editor, 'shortcut');
     step('enregistrer un raccourci');
+  },
+
+  async icons({ session, editor, home, label, place, openDeck, step }) {
+    const results = editor.getByRole('group', { name: 'Icônes trouvées' });
+    const search = (text) => editor.getByLabel('Chercher une icône').fill(text);
+    /** A mask that cannot be read is drawn as nothing, without any error. */
+    const loads = (page, locator) =>
+      locator.evaluate((ink) => {
+        const url = ink.style.getPropertyValue('--shape').slice(5, -2);
+        return new Promise((done) => Object.assign(new Image(), { crossOrigin: 'anonymous', onload: () => done(true), onerror: () => done(false), src: url }));
+      });
+
+    await place('0,0', 'Raccourci / texte');
+    await search('micro');
+    await results.getByRole('button', { name: 'mic', exact: true }).click();
+    const key = cell(editor, '0,0').locator('.ink');
+    await key.waitFor();
+    assert.ok(await loads(editor, key));
+    const deck = await openDeck();
+    const onDeck = deck.locator('[data-key="0,0"] .ink');
+    await onDeck.waitFor();
+    assert.ok(await loads(deck, onDeck));
+    step('chercher « micro » et mettre le dessin sur une touche');
+
+    await search('discord');
+    await results.getByRole('button', { name: 'Discord', exact: true }).click();
+    await editor.getByRole('button', { name: 'Prendre la couleur du logo' }).click();
+    await until('brand colour', async () =>
+      (await cell(editor, '0,0').locator('.cap').evaluate((cap) => cap.style.getPropertyValue('--cap'))) === '#5865f2');
+    step('logo, avec la couleur de la marque');
+
+    // Like a pack of the marketplace, in a folder of the user.
+    const pack = join(home, 'pack', 'com.test.icons.sdIconPack');
+    await mkdir(join(pack, 'icons'), { recursive: true });
+    await writeFile(join(pack, 'manifest.json'), JSON.stringify({ Name: 'Pack de test' }));
+    await writeFile(join(pack, 'icons.json'), JSON.stringify([{ path: 'a.png', name: 'Eagle Bomb', tags: ['war'] }]));
+    await writeFile(join(pack, 'icons', 'a.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64'));
+    await mkdir(join(home, 'icons'));
+    const zip = join(home, 'icons', 'pack.zip');
+    await promisify(execFile)('C:\\Windows\\System32\\tar.exe', ['-a', '-cf', zip, '-C', join(home, 'pack'), 'com.test.icons.sdIconPack']);
+    await rename(zip, join(home, 'icons', 'test.streamDeckIconPack'));
+    await search('');
+    await editor.getByRole('button', { name: 'Mes packs' }).click();
+    await editor.getByRole('button', { name: 'Ajouter un dossier d’icônes' }).click();
+    await search('aigle');
+    await results.getByRole('button', { name: 'Eagle Bomb' }).click();
+    await cell(editor, '0,0').locator('.cap-screen img').waitFor();
+    await editor.getByRole('button', { name: 'Tout', exact: true }).click();
+    await search('');
+    await shot(editor, 'icons');
+    step('pack de l’utilisateur : trouver « aigle » et l’utiliser');
+
+    await cp('C:\\Windows\\regedit.exe', join(home, 'program.exe'));
+    await place('1,0', 'Lancer une application');
+    await editor.getByRole('button', { name: 'Parcourir' }).click();
+    await cell(editor, '1,0').locator('.cap-cutout').waitFor();
+    step('une touche prend l’icône de son programme');
+
+    await editor.getByLabel('Ajouter une page').click();
+    await until('page 2', async () => (await label('0,0')).startsWith('Case vide'));
+    await editor.getByLabel('Nom de la page').fill('Jeux');
+    await search('manette');
+    await results.getByRole('button').first().click();
+    const mark = deck.getByRole('button', { name: 'Jeux' }).locator('.ink');
+    await mark.waitFor();
+    assert.ok(await loads(deck, mark));
+    await shot(deck, 'icons-deck');
+    step('nom et icône d’une page, visibles sur le deck');
   },
 
   async deck({ session, editor, label, place, openDeck, step }) {

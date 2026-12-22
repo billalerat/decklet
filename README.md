@@ -12,6 +12,7 @@ Prérequis pour développer : Node 22+, Rust stable et, sous Windows, les outils
 | `npm install` | Installe les dépendances de l'interface |
 | `npm run dev` | Lance l'application avec rechargement à chaud |
 | `npm run build` | Compile l'application et son installateur |
+| `npm run icons` | Met à jour le catalogue d'icônes libres (`library/icons.zip`) |
 | `npm run typecheck` | Vérifie les types de l'interface |
 | `npm test` | Tests du cœur Rust |
 | `npm run test:e2e` | Compile, puis pilote la vraie application (Windows), avec de vrais touchers |
@@ -40,6 +41,11 @@ src-tauri/src/
   lib.rs       fenêtres, icône près de l'horloge et commandes Tauri
   deck_window.rs  fenêtre du deck : ordinaire, ou plein écran sur l'écran choisi
   touch.rs     toucher natif du deck (Windows)
+  library/     bibliothèque d'icônes
+    mod.rs       catalogue : icônes libres et packs de l'utilisateur
+    search.rs    recherche, avec le dictionnaire `french.txt`
+    packs.rs     `.streamDeckIconPack`, `.sdIconPack`, `.streamDeckAction`, dossiers d'images
+  pictures.rs  style d'une image, icône d'un programme
   screens.rs   écrans du PC, et lequel est tactile
   preferences.rs  réglages de l'application
   startup.rs   lancement avec Windows
@@ -70,6 +76,16 @@ le deck aux proportions de l'écran choisi, avec les mêmes composants (`src/ren
 - `styles.css` mesure tout avec `--u`, un pixel d'un deck de 1024 × 600, et `--k`, un centième d'une case.
 - Une action intégrée décrit sa touche avec un dessin, un voyant (`off`, `on`, `alert`) et une seconde ligne : voir `Display` dans `model.rs`.
 - Une touche peut couvrir plusieurs cases (`size`). Deux touches ne se recouvrent jamais.
+
+## Icônes
+
+La recherche comprend le français (« épée » trouve « sword ») grâce à `library/french.txt`, à compléter librement.
+
+- **Dessins** et **Logos** sont livrés avec Decklet. Les logos dont la licence interdit la redistribution sont écartés par `scripts/icons.mjs`.
+- **Mes packs** lit les dossiers choisis par l'utilisateur, là où ils sont, ainsi que les packs installés par le logiciel d'Elgato.
+  Rien n'en est jamais copié dans l'installateur : la plupart de leurs licences l'interdisent.
+- Une icône choisie est copiée dans `config/images`. Un dessin d'une seule couleur prend celle du texte de la touche
+  (`ink`), une image détourée est posée sur le plastique (`cutout`), une image pleine remplit la touche (`tile`).
 
 ## Plugins Stream Deck
 
@@ -121,12 +137,12 @@ Les réglages des actions sont enregistrés en clair, y compris les en-têtes HT
 La suite est dans [docs/plan.md](docs/plan.md) :
 
 - [x] Étape 1 : écran tactile
-- [ ] Étape 2 : look « Console » (à valider)
-- [ ] Étape 3 : bibliothèque d'icônes
+- [x] Étape 2 : look « Console »
+- [ ] Étape 3 : bibliothèque d'icônes (à valider)
 - [ ] Étape 4 : son, musique, état du PC
 - [ ] Étape 5 : touches avancées
 - [ ] Étape 6 : profils, OBS, installateur
 
 ## Crédits
 
-Icônes : [Lucide](https://lucide.dev) (licence ISC). Police : [Archivo](https://fonts.google.com/specimen/Archivo) (licence OFL 1.1).
+Icônes : [Lucide](https://lucide.dev) (licence ISC) et [Simple Icons](https://simpleicons.org) (CC0). Les logos sont des marques de leurs propriétaires. Police : [Archivo](https://fonts.google.com/specimen/Archivo) (licence OFL 1.1).

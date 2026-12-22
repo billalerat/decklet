@@ -9,8 +9,8 @@ Le meilleur Stream Deck pour **son** écran tactile : `JRP7006H`, 1024 × 600, �
 ## Étapes
 
 - [x] **1. Écran tactile** : Git, deck en plein écran mémorisé et rouvert au démarrage, toucher natif, glisser entre les pages, icône près de l'horloge, lancement avec Windows.
-- [ ] **2. Nouveau look « Console »** pour le deck et l'éditeur (maquette : `docs/maquettes/directions.html`, direction B). Touches larges, barre latérale avec l'heure, les pages et les profils. *À valider.*
-- [ ] **3. Bibliothèque d'icônes** avec recherche : Lucide, Simple Icons, packs de `D:\icon`.
+- [x] **2. Nouveau look « Console »** pour le deck et l'éditeur (maquette : `docs/maquettes/directions.html`, direction B). Touches larges, barre latérale avec l'heure, les pages et les profils.
+- [ ] **3. Bibliothèque d'icônes** avec recherche en français : Lucide, Simple Icons, packs de `D:\icon`, icône des programmes, icônes des pages. *À valider.*
 - [ ] **4. Son, musique, PC** : volume du PC et par application (curseurs au doigt), changer de sortie audio, Apple Music, état du PC.
 - [ ] **5. Touches avancées** : multi-actions, appui long et double, minuteur, profil automatique selon l'application, touche épinglée sur toutes les pages, copier/coller, annuler, import `.streamDeckProfile` et `.streamDeckAction`.
 - [ ] **6. Profils** : Accueil, Jeux en ligne, Helldivers 2 (avec les stratagèmes), Jeux solo, Vidéo, Travail. Puis OBS, README et installateur.

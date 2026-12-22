@@ -1,5 +1,5 @@
 import type { PluginAction } from './actions';
-import type { Command, DeckState, Position } from './model';
+import type { Command, DeckState, Icon, ImageIcon, Position } from './model';
 
 export type Outcome = 'ok' | 'alert';
 
@@ -116,6 +116,30 @@ export type PreferenceChange =
   | { type: 'deckScreen'; value: string | null }
   | { type: 'keepRunning' | 'startsWithWindows'; value: boolean };
 
+export type IconSource = 'all' | 'lines' | 'logos' | 'packs';
+
+/** Mirrors `src-tauri/src/library`. */
+export interface IconQuery {
+  text: string;
+  source: IconSource;
+  /** Only the icons of this pack. */
+  pack?: string;
+  offset: number;
+  limit: number;
+}
+
+export interface FoundIcon {
+  id: string;
+  name: string;
+  isInk: boolean;
+  pack: string | null;
+}
+
+export interface IconSources {
+  packs: { id: string; name: string; count: number }[];
+  folders: string[];
+}
+
 /** Commands of `src-tauri/src/lib.rs` and `preferences.rs`. They reject with a message for the user. */
 export interface EditorApi {
   getState(): Promise<DeckState>;
@@ -138,7 +162,7 @@ export interface EditorApi {
   discordSounds(): Promise<DiscordSound[]>;
   screenCount(): Promise<number>;
   openDiscordPortal(): Promise<string>;
-  pickImage(): Promise<string | null>;
+  pickImage(): Promise<ImageIcon | null>;
   pickProgram(): Promise<string | null>;
   getServerInfo(): Promise<ServerInfo>;
   setLanEnabled(enabled: boolean): Promise<ServerInfo>;
@@ -148,6 +172,13 @@ export interface EditorApi {
   /** Called when they change, from anywhere. */
   onPreferences(listener: (preferences: Preferences) => void): () => void;
   quit(): Promise<void>;
+  searchIcons(query: IconQuery): Promise<{ total: number; icons: FoundIcon[] }>;
+  getIconSources(): Promise<IconSources>;
+  /** Copies the icon for a key. `color` is the one of the brand. */
+  useIcon(id: string): Promise<{ icon: ImageIcon; color: string | null }>;
+  addIconFolder(): Promise<IconSources>;
+  removeIconFolder(folder: string): Promise<IconSources>;
+  getProgramIcon(path: string): Promise<Icon>;
   openConfigFolder(): Promise<void>;
   onEvent(listener: (event: DeckEvent) => void): () => void;
 }

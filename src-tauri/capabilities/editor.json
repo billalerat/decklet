@@ -31,6 +31,12 @@
     "allow-get-preferences",
     "allow-change-preference",
     "allow-set-deck-open",
-    "allow-quit"
+    "allow-quit",
+    "allow-search-icons",
+    "allow-get-icon-sources",
+    "allow-use-icon",
+    "allow-add-icon-folder",
+    "allow-remove-icon-folder",
+    "allow-get-program-icon"
   ]
 }

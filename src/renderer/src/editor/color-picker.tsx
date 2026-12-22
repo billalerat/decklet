@@ -13,7 +13,14 @@ const COLORS: [value: string, name: string][] = [
   ['#6a4a78', 'Prune'],
 ];
 
-export function ColorPicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+interface Props {
+  value: string;
+  /** Colour of the logo on the key. */
+  brand: string | null;
+  onChange: (value: string) => void;
+}
+
+export function ColorPicker({ value, brand, onChange }: Props) {
   const isCustom = !COLORS.some(([color]) => color === value);
   return (
     <fieldset className="min-w-0">
@@ -47,6 +54,12 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (val
           />
         </label>
       </div>
+      {brand && brand !== value && (
+        <button type="button" className="control mt-3 flex items-center gap-2" onClick={() => onChange(brand)}>
+          <span className="size-4 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.2)]" style={{ background: brand }} />
+          Prendre la couleur du logo
+        </button>
+      )}
     </fieldset>
   );
 }

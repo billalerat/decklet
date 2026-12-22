@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-use-icon"
+description = "Enables the use_icon command without any pre-configured scope."
+commands.allow = ["use_icon"]
+
+[[permission]]
+identifier = "deny-use-icon"
+description = "Denies the use_icon command without any pre-configured scope."
+commands.deny = ["use_icon"]

@@ -98,6 +98,10 @@ impl Core {
         self.store().deck().clone()
     }
 
+    pub fn icon_folders(&self) -> Vec<PathBuf> {
+        self.store().icon_folders().to_vec()
+    }
+
     pub fn keeps_running(&self) -> bool {
         self.store().keeps_running()
     }

@@ -1,7 +1,7 @@
 {
   "name": "decklet",
   "productName": "Decklet",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Alternative open source, légère et modulaire à Elgato Stream Deck",
   "license": "MIT",
@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "cargo test --manifest-path src-tauri/Cargo.toml",
     "test:e2e": "tauri build --debug --no-bundle && node tests/e2e/smoke.mjs",
+    "icons": "node scripts/icons.mjs",
     "tauri": "tauri"
   },
   "devDependencies": {

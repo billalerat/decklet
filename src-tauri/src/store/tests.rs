@@ -262,7 +262,8 @@ fn accepts_only_real_images() {
     fs::write(&path, "not an image").unwrap();
     assert!(store.files().import_image(&path).is_err());
     fs::write(&path, "<svg xmlns='http://www.w3.org/2000/svg'/>").unwrap();
-    let file = store.files().import_image(&path).unwrap();
+    let Icon::Image { file, style } = store.files().import_image(&path).unwrap() else { panic!("not an image") };
+    assert_eq!(style, crate::model::ImageStyle::Tile);
     assert_eq!(store.files().read_image(&file).unwrap().1, "image/svg+xml");
     assert!(store.files().read_image("../settings.json").is_none());
 }

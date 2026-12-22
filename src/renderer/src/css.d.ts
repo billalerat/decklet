@@ -9,5 +9,6 @@ declare module 'react' {
     '--columns'?: number;
     '--rows'?: number;
     '--cap'?: string;
+    '--shape'?: string;
   }
 }

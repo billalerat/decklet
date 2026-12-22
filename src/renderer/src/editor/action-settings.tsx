@@ -1,4 +1,4 @@
-import { FolderOpen } from 'lucide-react';
+import { AppWindow, FolderOpen } from 'lucide-react';
 import { useState } from 'react';
 import { folderPage, type ActionSettings, type DeckState, type Key } from '@shared/model';
 import { api, errorMessage, type Dispatch } from './api';
@@ -33,10 +33,21 @@ export function ActionSettingsForm({ state, pageId, position, keyData, dispatch,
     onChange: (event: { target: { value: string } }) => set({ [name]: event.target.value }),
   });
 
+  const takeProgramIcon = async (path: string) => {
+    try {
+      dispatch({ type: 'key.update', pageId, position, patch: { icon: await api.getProgramIcon(path) } });
+    } catch (reason) {
+      onError(errorMessage(reason));
+    }
+  };
+
   const pickProgram = async () => {
     try {
       const path = await api.pickProgram();
-      if (path) set({ path });
+      if (!path) return;
+      set({ path });
+      // A key without an icon of its own takes the one of its program.
+      if (keyData.icon.kind === 'default') await takeProgramIcon(path);
     } catch (reason) {
       onError(errorMessage(reason));
     }
@@ -65,6 +76,11 @@ export function ActionSettingsForm({ state, pageId, position, keyData, dispatch,
               <Field label="Arguments (facultatif)">
                 <input className="control" spellCheck={false} {...field('args')} />
               </Field>
+              {text('path') && (
+                <button type="button" className="control flex items-center justify-center gap-2" onClick={() => void takeProgramIcon(text('path'))}>
+                  <AppWindow size={16} /> Prendre l’icône du programme
+                </button>
+              )}
             </>
           ) : (
             <Field label="Commande">

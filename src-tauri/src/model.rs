@@ -1,6 +1,6 @@
 //! Everything persisted on disk or exchanged with the windows. `src/shared/model.ts` mirrors it.
 
-use std::{collections::BTreeMap, fmt, str::FromStr, sync::Arc};
+use std::{collections::BTreeMap, fmt, path::PathBuf, str::FromStr, sync::Arc};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
 use uuid::Uuid;
@@ -102,7 +102,22 @@ pub enum Icon {
     /// Name of a file in the `images/` folder.
     Image {
         file: String,
+        #[serde(default)]
+        style: ImageStyle,
     },
+}
+
+/// How a picture is put on a key.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ImageStyle {
+    /// Fills the key.
+    #[default]
+    Tile,
+    /// Laid on the key, whose colour shows around it.
+    Cutout,
+    /// One colour, replaced by the one the text of the key has.
+    Ink,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -133,6 +148,9 @@ pub struct Page {
     /// Set for folders: the page that holds the folder key.
     #[serde(default)]
     pub parent_id: Option<Uuid>,
+    /// Shown on the deck in place of the number of the page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<Icon>,
     pub keys: BTreeMap<Position, Key>,
 }
 
@@ -156,7 +174,7 @@ impl Key {
 
 impl Page {
     pub fn new(name: String, parent_id: Option<Uuid>) -> Self {
-        Self { id: Uuid::new_v4(), name, parent_id, keys: BTreeMap::new() }
+        Self { id: Uuid::new_v4(), name, parent_id, icon: None, keys: BTreeMap::new() }
     }
 }
 
@@ -194,6 +212,9 @@ pub struct Settings {
     pub server: ServerSettings,
     #[serde(default)]
     pub deck: DeckSettings,
+    /// Folders of icon packs, read where they are.
+    #[serde(default)]
+    pub icon_folders: Vec<PathBuf>,
     /// Closing the editor leaves Decklet next to the clock.
     #[serde(default = "yes")]
     pub keep_running: bool,
@@ -246,6 +267,9 @@ pub enum Command {
     PageCreate,
     #[serde(rename = "page.rename")]
     PageRename { page_id: Uuid, name: String },
+    #[serde(rename = "page.setIcon")]
+    /// None shows the number of the page again.
+    PageSetIcon { page_id: Uuid, icon: Option<Icon> },
     #[serde(rename = "page.delete")]
     PageDelete { page_id: Uuid },
     #[serde(rename = "page.activate")]
@@ -280,11 +304,15 @@ impl KeyPatch {
         if self.background.as_ref().is_some_and(|color| !is_color(color)) {
             return Err("Couleur invalide.".into());
         }
-        match &self.icon {
-            Some(Icon::Emoji { value }) if value.is_empty() || value.chars().count() > 16 => {
-                Err("Emoji invalide.".into())
-            }
-            Some(Icon::Image { file }) if !is_image_file(file) => Err("Image invalide.".into()),
+        self.icon.as_ref().map_or(Ok(()), Icon::validate)
+    }
+}
+
+impl Icon {
+    pub fn validate(&self) -> Result<(), String> {
+        match self {
+            Self::Emoji { value } if value.is_empty() || value.chars().count() > 16 => Err("Emoji invalide.".into()),
+            Self::Image { file, .. } if !is_image_file(file) => Err("Image invalide.".into()),
             _ => Ok(()),
         }
     }

@@ -179,6 +179,48 @@
   }
 }
 
+/* The library: small keys, dark so that white pictures show too. */
+@utility icon-list {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: 3rem;
+  gap: 6px;
+  height: 17.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 10px;
+  background: #33383b;
+  padding: 8px;
+  scrollbar-color: rgb(240 238 230 / 0.35) transparent;
+  box-shadow: inset 0 1px 4px rgb(0 0 0 / 0.55);
+}
+
+@utility icon-tile {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 7px;
+  background: #24282a;
+  color: #f0eee6;
+  font-size: 23px;
+  &:hover {
+    background: #454c4f;
+  }
+  &:active {
+    scale: 0.94;
+  }
+  &[aria-pressed='true'] {
+    outline: 2px solid #5dea8c;
+    outline-offset: 1px;
+  }
+  & > img {
+    width: 3rem;
+    height: 3rem;
+    object-fit: contain;
+  }
+}
+
 @utility field-label {
   font-size: 12.5px;
   font-weight: 560;
@@ -388,6 +430,25 @@
   }
   .cap-emoji {
     font-size: 0.86em;
+  }
+  /* A picture without background, laid on the plastic. */
+  .cap-cutout {
+    width: 1.62em;
+    height: 1.62em;
+    object-fit: contain;
+    filter: drop-shadow(0 calc(1.5 * var(--u)) calc(2 * var(--u)) rgb(0 0 0 / 0.35));
+  }
+  /* A drawing in one colour: its shape, filled with the colour of the text. */
+  .ink {
+    display: block;
+    width: 1em;
+    height: 1em;
+    background: currentColor;
+    mask: var(--shape) center / contain no-repeat;
+  }
+  .ink[data-line='false'] {
+    width: 1.75em;
+    height: 1.75em;
   }
   .cap-text {
     display: grid;

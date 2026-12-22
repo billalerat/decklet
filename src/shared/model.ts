@@ -12,7 +12,12 @@ export interface Grid {
 /** "column,row", zero-based. Same coordinates as the Stream Deck SDK. */
 export type Position = string;
 
-export type Icon = { kind: 'default' } | { kind: 'emoji'; value: string } | { kind: 'image'; file: string };
+/** A tile fills the key, a cut-out is laid on it, and an ink drawing takes the colour of the text. */
+export type ImageStyle = 'tile' | 'cutout' | 'ink';
+
+export type ImageIcon = { kind: 'image'; file: string; style: ImageStyle };
+
+export type Icon = { kind: 'default' } | { kind: 'emoji'; value: string } | ImageIcon;
 
 export type ActionSettings = Record<string, unknown>;
 
@@ -34,6 +39,8 @@ export interface Page {
   name: string;
   /** Set for folders: the page that holds the folder key. */
   parentId: string | null;
+  /** Shown on the deck in place of the number of the page. */
+  icon?: Icon;
   keys: Record<Position, Key>;
 }
 
@@ -65,6 +72,7 @@ export type Command =
   | { type: 'grid.resize'; columns?: number; rows?: number }
   | { type: 'page.create' }
   | { type: 'page.rename'; pageId: string; name: string }
+  | { type: 'page.setIcon'; pageId: string; icon: Icon | null }
   | { type: 'page.delete'; pageId: string }
   | { type: 'page.activate'; pageId: string }
   | { type: 'key.assign'; pageId: string; position: Position; actionId: string }

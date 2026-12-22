@@ -88,6 +88,19 @@ export function Editor() {
     api.dispatch(command).catch((reason: unknown) => setError(errorMessage(reason)));
   }, []);
 
+  // Another page: its own settings come first.
+  const shownPageId = state?.activePageId;
+  useEffect(() => setSelected(null), [shownPageId]);
+
+  useEffect(() => {
+    // Back to the page, unless a dialog is open or a key is being dragged.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]')) setSelected(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const sensors = useSensors(
     // A small distance keeps a plain click a selection.
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),

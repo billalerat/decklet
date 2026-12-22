@@ -3,6 +3,7 @@ import { BUILTIN_ACTIONS } from '@shared/actions';
 import type { Key } from '@shared/model';
 import type { Outcome } from '@shared/protocol';
 import { Glyph } from './glyph';
+import { InkImage } from './ink-image';
 import { useActionName, usePresentation } from './use-presentation';
 
 interface Props {
@@ -22,9 +23,9 @@ export function KeyFace({ keyData, imageUrl, isPressed = false, outcome }: Props
   const pluginAction = actions.find((action) => action.id === actionId);
 
   // What the user chose comes first, then what the action says, then its defaults.
-  const image = icon.kind === 'image' ? imageUrl(icon.file) : icon.kind === 'default' ? display?.image : null;
+  const image = icon.kind === 'image' ? (icon.style === 'tile' ? imageUrl(icon.file) : null) : icon.kind === 'default' ? display?.image : null;
   const shown = display?.showTitle || builtin ? display?.title : '';
-  const title = keyData.title || shown || (image ? '' : (builtin?.label ?? ''));
+  const title = keyData.title || shown || (icon.kind === 'image' ? '' : (builtin?.label ?? ''));
   const isDimmed = display?.isDimmed ?? false;
   const light = display?.light ?? 'off';
   const props = {
@@ -71,6 +72,10 @@ export function KeyFace({ keyData, imageUrl, isPressed = false, outcome }: Props
               <TriangleAlert size="1em" strokeWidth={1.75} />
             ) : icon.kind === 'emoji' ? (
               <span className="cap-emoji">{icon.value}</span>
+            ) : icon.kind === 'image' && icon.style === 'ink' ? (
+              <InkImage url={imageUrl(icon.file)} isLine={icon.file.endsWith('.svg')} />
+            ) : icon.kind === 'image' ? (
+              <img src={imageUrl(icon.file)} alt="" draggable={false} className="cap-cutout" />
             ) : pluginAction?.icon ? (
               <img src={pluginAction.icon} alt="" draggable={false} className="size-[1em] object-contain" />
             ) : (

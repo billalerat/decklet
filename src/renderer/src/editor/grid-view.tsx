@@ -51,6 +51,7 @@ export function GridView({ state, page, screen, selected, pressed, feedback, dis
                   pages={pages.filter(({ parentId }) => parentId === null)}
                   active={page}
                   hasProfiles={state.profiles.length > 1}
+                  imageUrl={editorImageUrl}
                   onShowPage={nothing}
                   onShowProfiles={nothing}
                 />

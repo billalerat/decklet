@@ -1,5 +1,6 @@
 import { CornerUpLeft, Layers } from 'lucide-react';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { InkImage } from './ink-image';
 import { layout, type Grid, type Page, type Position, type Key } from '@shared/model';
 
 /** The dark case of the deck. Everything in it is measured from its own size. */
@@ -41,12 +42,13 @@ interface RailProps {
   active: Page;
   /** False in the editor, where it is only a picture. */
   hasProfiles: boolean;
+  imageUrl: (file: string) => string;
   onShowPage: (pageId: string) => void;
   onShowProfiles: () => void;
 }
 
 /** Time, pages and profiles. */
-export function Rail({ pages, active, hasProfiles, onShowPage, onShowProfiles }: RailProps) {
+export function Rail({ pages, active, hasProfiles, imageUrl, onShowPage, onShowProfiles }: RailProps) {
   const { parentId } = active;
   return (
     <nav className="rail" aria-label="Pages">
@@ -60,7 +62,7 @@ export function Rail({ pages, active, hasProfiles, onShowPage, onShowProfiles }:
           pages.length > 1 &&
           pages.map((page, index) => (
             <RailButton key={page.id} label={page.name} isCurrent={page.id === active.id} onPress={() => onShowPage(page.id)}>
-              {index + 1}
+              <PageMark page={page} number={index + 1} imageUrl={imageUrl} />
             </RailButton>
           ))
         )}
@@ -72,6 +74,14 @@ export function Rail({ pages, active, hasProfiles, onShowPage, onShowProfiles }:
       )}
     </nav>
   );
+}
+
+/** The icon of a page, or its number. */
+function PageMark({ page: { icon }, number, imageUrl }: { page: Page; number: number; imageUrl: (file: string) => string }) {
+  if (icon?.kind === 'emoji') return icon.value;
+  if (icon?.kind !== 'image') return number;
+  if (icon.style === 'ink') return <span className="text-[1.2em]"><InkImage url={imageUrl(icon.file)} /></span>;
+  return <img src={imageUrl(icon.file)} alt="" draggable={false} className="size-[64%] rounded-[18%] object-contain" />;
 }
 
 interface RailButtonProps {

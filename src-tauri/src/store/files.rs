@@ -14,9 +14,12 @@ use serde::{Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::model::{ActionSettings, Profile, Settings, image_mime, is_image_file};
+use crate::{
+    model::{ActionSettings, Icon, ImageStyle, Profile, Settings, image_mime, is_image_file},
+    pictures,
+};
 
-const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
+pub const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
 const WRITE_ATTEMPTS: u32 = 4;
 
 #[derive(Debug, Clone)]
@@ -85,19 +88,36 @@ impl ConfigFiles {
     }
 
     /// Copies an image in the config folder, so that moving the original breaks nothing.
-    pub fn import_image(&self, source: &Path) -> Result<String> {
+    pub fn import_image(&self, source: &Path) -> Result<Icon> {
         if fs::metadata(source)?.len() > MAX_IMAGE_BYTES {
             bail!("Image trop lourde (5 Mo maximum).");
         }
-        let data = fs::read(source)?;
-        let Some(extension) = detect_image_type(&data) else {
+        self.save_image(&fs::read(source)?)
+    }
+
+    pub fn save_image(&self, data: &[u8]) -> Result<Icon> {
+        Ok(Icon::Image { file: self.save(data)?, style: pictures::style(data) })
+    }
+
+    /// An SVG of the library, in one colour.
+    pub fn save_drawing(&self, svg: &[u8]) -> Result<Icon> {
+        Ok(Icon::Image { file: self.save(svg)?, style: ImageStyle::Ink })
+    }
+
+    /// The extension that goes with some data. None when it is not an image we know.
+    pub fn image_type(data: &[u8]) -> Option<&'static str> {
+        detect_image_type(data)
+    }
+
+    fn save(&self, data: &[u8]) -> Result<String> {
+        let Some(extension) = detect_image_type(data) else {
             bail!("Format non reconnu. Formats acceptés : PNG, JPEG, GIF, WebP, SVG.");
         };
-        let hash: String = Sha256::digest(&data).iter().map(|byte| format!("{byte:02x}")).collect();
+        let hash: String = Sha256::digest(data).iter().map(|byte| format!("{byte:02x}")).collect();
         let file = format!("{hash}.{extension}");
         let target = self.root.join("images").join(&file);
         if !target.exists() {
-            replace_file(&target, &data)?;
+            replace_file(&target, data)?;
         }
         Ok(file)
     }

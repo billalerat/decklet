@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-icon-sources"
+description = "Enables the get_icon_sources command without any pre-configured scope."
+commands.allow = ["get_icon_sources"]
+
+[[permission]]
+identifier = "deny-get-icon-sources"
+description = "Denies the get_icon_sources command without any pre-configured scope."
+commands.deny = ["get_icon_sources"]

@@ -2,7 +2,9 @@ mod actions;
 mod core;
 mod deck_window;
 mod discord;
+mod library;
 mod model;
+mod pictures;
 mod plugins;
 mod preferences;
 mod screens;
@@ -28,13 +30,14 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::NewWindowResponse,
 };
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 
 use crate::{
     core::Core,
     deck_window::DeckWindow,
     discord::{DiscordState, Endpoints, Named, Sound},
-    model::{Command, DeckState, Event, Position, Presentation},
+    library::Library,
+    model::{Command, DeckState, Event, Icon, Position, Presentation},
     plugins::{Folders, PageOpener, PluginHost},
     server::{Assets, DeckServer},
 };
@@ -113,7 +116,7 @@ fn open_plugins_folder(plugins: State<'_, Arc<PluginHost>>) -> Reply {
 
 /// Opens a file picker and copies the chosen image in the config folder. None when cancelled.
 #[tauri::command]
-async fn pick_image(app: AppHandle, window: WebviewWindow, core: State<'_, Arc<Core>>) -> Reply<Option<String>> {
+async fn pick_image(app: AppHandle, window: WebviewWindow, core: State<'_, Arc<Core>>) -> Reply<Option<Icon>> {
     let dialog = app.dialog().file().set_parent(&window).set_title("Choisir une icône");
     let dialog = dialog.add_filter("Images", &["png", "jpg", "jpeg", "gif", "webp", "svg"]);
     let Some(path) = pick_file(dialog, "icon.png").await? else { return Ok(None) };
@@ -126,19 +129,29 @@ async fn pick_program(app: AppHandle, window: WebviewWindow) -> Reply<Option<Str
     Ok(pick_file(dialog, "program.exe").await?.map(|path| path.to_string_lossy().into_owned()))
 }
 
-async fn pick_file(
-    dialog: tauri_plugin_dialog::FileDialogBuilder<tauri::Wry>,
-    _test_name: &str,
-) -> Reply<Option<PathBuf>> {
+async fn pick_file(dialog: FileDialogBuilder<tauri::Wry>, test_name: &str) -> Reply<Option<PathBuf>> {
+    pick(dialog, Picked::File, test_name).await
+}
+
+enum Picked {
+    File,
+    Folder,
+}
+
+async fn pick(dialog: FileDialogBuilder<tauri::Wry>, what: Picked, _test_name: &str) -> Reply<Option<PathBuf>> {
     // Native dialogs cannot be driven by the end-to-end tests. Not compiled in release builds.
     #[cfg(debug_assertions)]
     if let Some(folder) = std::env::var_os("DECKLET_TEST_PICK") {
         return Ok(Some(PathBuf::from(folder).join(_test_name)));
     }
     let (sender, receiver) = tokio::sync::oneshot::channel();
-    dialog.pick_file(move |path| {
+    let answer = move |path| {
         let _ = sender.send(path);
-    });
+    };
+    match what {
+        Picked::File => dialog.pick_file(answer),
+        Picked::Folder => dialog.pick_folder(answer),
+    }
     match receiver.await.ok().flatten() {
         Some(path) => path.into_path().map(Some).map_err(|error| error.to_string()),
         None => Ok(None),
@@ -423,6 +436,7 @@ fn setup(app: &mut tauri::App) -> Result<()> {
     app.manage(Mutex::new(server));
     app.manage(plugins);
     app.manage(DeckWindow::default());
+    app.manage(Arc::new(Library::default()));
     add_tray(&handle)?;
     tauri::async_runtime::spawn(deck_window::watch(handle.clone()));
     // Windows started Decklet by itself: the deck is enough.
@@ -456,15 +470,21 @@ pub fn run() {
     }
     let app = builder
         .plugin(tauri_plugin_dialog::init())
-        .register_uri_scheme_protocol(IMAGE_SCHEME, |context, request| {
-            let file = request.uri().path().trim_start_matches('/');
-            let image = context.app_handle().try_state::<Arc<Core>>().and_then(|core| core.files().read_image(file));
-            let response = tauri::http::Response::builder();
-            match image {
-                Some((data, mime)) => response.header("Content-Type", mime).body(data),
-                None => response.status(404).body(Vec::new()),
-            }
-            .expect("the response is always well formed")
+        .register_asynchronous_uri_scheme_protocol(IMAGE_SCHEME, |context, request, responder| {
+            let app = context.app_handle().clone();
+            // Packs are read from the disk: the windows must not wait for it.
+            tauri::async_runtime::spawn_blocking(move || {
+                let path = percent_encoding::percent_decode_str(request.uri().path().trim_start_matches('/')).decode_utf8_lossy();
+                // Masks are only drawn when the image says that any page may read it.
+                let response = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
+                let response = match library::commands::read(&app, &path) {
+                    Some((data, mime)) => {
+                        response.header("Content-Type", mime).header("Cache-Control", "max-age=86400").body(data)
+                    }
+                    None => response.status(404).body(Vec::new()),
+                };
+                responder.respond(response.expect("the response is always well formed"));
+            });
         })
         .invoke_handler(tauri::generate_handler![
             get_state,
@@ -493,6 +513,12 @@ pub fn run() {
             preferences::change_preference,
             preferences::set_deck_open,
             preferences::quit,
+            library::commands::search_icons,
+            library::commands::get_icon_sources,
+            library::commands::use_icon,
+            library::commands::add_icon_folder,
+            library::commands::remove_icon_folder,
+            library::commands::get_program_icon,
         ])
         .on_window_event(|window, event| {
             let app = window.app_handle();

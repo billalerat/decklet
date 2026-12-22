@@ -35,10 +35,18 @@ export const api: EditorApi = {
   setDeckOpen: (open) => invoke('set_deck_open', { open }),
   onPreferences: (listener) => subscribe('preferences', listener),
   quit: () => invoke('quit'),
+  searchIcons: (query) => invoke('search_icons', { query }),
+  getIconSources: () => invoke('get_icon_sources'),
+  useIcon: (id) => invoke('use_icon', { id }),
+  addIconFolder: () => invoke('add_icon_folder'),
+  removeIconFolder: (folder) => invoke('remove_icon_folder', { folder }),
+  getProgramIcon: (path) => invoke('get_program_icon', { path }),
   openConfigFolder: () => invoke('open_config_folder'),
   onEvent: (listener) => subscribe<DeckEvent>('deck-event', listener),
 };
 
 export type Dispatch = (command: Command) => void;
 export const editorImageUrl = (file: string) => convertFileSrc(file, 'decklet-image');
+/** Picture of an icon of the library, by id. */
+export const libraryUrl = (id: string) => convertFileSrc(`library/${id}`, 'decklet-image');
 export const errorMessage = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));

@@ -1,0 +1,461 @@
+# Mots français, puis les mots anglais des icônes. « micro » trouve « mic ».
+accueil: home house
+aide: help
+aigle: eagle bird
+ajouter: plus add
+alarme: alarm siren
+alerte: alert warning bell
+alimentation: power plug
+allumer: power
+ambiance: mood palette sparkles
+ami: user users friend
+ampoule: lightbulb
+ancre: anchor
+animal: paw
+annuler: undo
+appareil: device camera
+appel: phone call
+application: app
+argent: money wallet coins banknote
+arme: weapon gun sword swords
+armee: army
+armure: shield
+arreter: stop square power
+arriere: back rewind arrow-left
+arrivee: flag
+article: newspaper
+aspirateur: vacuum
+attaque: attack swords
+attendre: hourglass clock
+attention: warning alert
+audio: audio volume
+augmenter: increase plus volume
+avance: forward fast-forward
+avertissement: warning alert
+avion: plane airplane
+baisser: decrease minus down
+balise: beacon
+balle: ball bullet
+bas: down arrow-down
+base: database
+bateau: ship boat sailboat
+batterie: battery
+bebe: baby
+biere: beer
+blague: laugh
+blocage: ban lock
+boire: glass coffee
+bois: tree
+boite: box package
+bombe: bomb
+bouclier: shield
+bougie: candle flame
+boussole: compass
+bouteille: bottle
+bouton: button toggle
+bruit: noise volume
+bureau: desktop briefcase monitor
+cadeau: gift
+cadenas: lock
+cafe: coffee
+calculatrice: calculator
+calendrier: calendar
+camera: video camera webcam
+camion: truck
+canape: sofa
+canon: cannon bomb
+capture: screenshot camera scan
+carte: map card credit-card
+casque: headphones headset
+ceinture: belt
+cerveau: brain
+chaise: armchair
+chambre: bed
+chargement: loader
+charger: upload battery-charging
+chasse: crosshair target
+chat: cat message chat
+chateau: castle
+chaud: flame thermometer
+chaussure: footprints shoe
+chercher: search
+cheval: horse
+chien: dog
+chimie: flask
+ciblage: target crosshair
+cible: target crosshair
+cinema: film clapperboard movie popcorn
+ciseaux: scissors
+clavier: keyboard
+cle: key wrench
+clip: clapperboard film
+cloche: bell
+code: code terminal braces
+coeur: heart
+coller: clipboard paste
+combat: swords fight
+compte: user account
+conversation: message chat
+copier: copy
+corbeille: trash
+couleur: palette color
+couper: scissors cut mute
+courrier: mail
+courriel: mail
+couronne: crown
+course: race flag
+crane: skull
+crayon: pencil
+cuisine: chef utensils cooking
+cube: box cube
+curseur: slider mouse-pointer
+danger: skull warning biohazard
+date: calendar
+de: dice
+decollage: rocket plane
+deconnexion: log-out
+demarrer: play power
+dessin: pencil brush palette
+diaporama: presentation
+diminuer: decrease minus
+direct: live radio broadcast
+discussion: message chat
+disque: disc save hard-drive
+distance: ruler
+document: file text
+donnees: data database chart
+dossier: folder
+drapeau: flag
+droite: right arrow-right
+eau: droplet water
+echange: swap repeat arrow-left-right
+echec: x circle-x
+eclair: zap lightning
+ecole: school graduation
+economie: savings piggy
+ecouteur: earbuds headphones
+ecran: monitor screen display
+ecrire: pencil pen keyboard
+editer: edit pencil
+effacer: eraser trash delete
+electricite: zap plug
+enregistrer: save record
+enregistrement: record circle-dot
+enseigne: store
+entree: enter log-in
+envoyer: send
+epee: sword swords
+epingle: pin
+equipe: users team
+erreur: error alert bug
+espace: space rocket
+eteindre: power off
+etiquette: tag
+etoile: star
+explosion: bomb explosion
+famille: users family
+fantome: ghost
+favori: star heart bookmark
+fenetre: window app-window
+fermer: x close
+fete: party
+feu: flame fire
+feuille: leaf file
+fichier: file
+film: film movie clapperboard
+filtre: filter
+fleche: arrow
+fleur: flower
+fond: background image wallpaper
+football: goal volleyball
+froid: snowflake
+fusee: rocket
+fusil: gun rifle
+gagner: trophy
+gauche: left arrow-left
+gaz: gas wind
+gel: snowflake
+glace: ice snowflake
+gomme: eraser
+graphique: chart graph
+gravure: disc
+grenade: grenade bomb
+grille: grid
+groupe: users group
+guerre: swords
+guide: book compass
+habit: shirt
+haut: up arrow-up
+heure: clock time
+histoire: history book
+horloge: clock
+hopital: hospital
+idee: lightbulb idea
+image: image picture photo
+images: images gauge fps
+imprimante: printer
+info: info
+insecte: bug
+instrument: guitar piano drum
+interdit: ban
+internet: globe web
+interrupteur: toggle switch
+invisible: eye-off ghost
+jaquette: album
+jardin: flower tree
+jeu: gamepad game joystick
+jeux: gamepad game joystick
+joueur: user gamepad
+jour: sun
+journal: newspaper
+lancer: rocket play
+langue: languages translate
+lecteur: player play disc
+lecture: play book
+lettre: letter mail
+lien: link
+lire: book play
+lit: bed
+liste: list
+livre: book
+localisation: map-pin
+loupe: search zoom
+lumiere: lightbulb sun lamp
+lumieres: lightbulb lamp
+lune: moon
+lunettes: glasses
+machine: cog bot
+magasin: store shopping
+magie: wand sparkles
+magnetophone: cassette
+main: hand
+maison: house home
+manette: gamepad joystick
+manger: utensils food
+marche: footprints play
+marteau: hammer
+masquer: hide eye-off
+medaille: medal award
+medicament: pill
+memoire: memory
+menu: menu
+message: message mail
+mesure: ruler gauge
+meteo: cloud sun weather
+metro: train
+micro: mic microphone
+microphone: mic microphone
+miniature: image
+minuteur: timer
+mission: target flag
+mitrailleuse: machine gun
+modifier: pencil edit
+moins: minus
+moniteur: monitor
+monde: globe earth
+montagne: mountain
+montre: watch
+mort: skull
+mot: text type
+moteur: engine cog
+moto: motorbike bike
+muet: mute mic-off volume-x volume-off
+munition: ammo resupply package
+mur: brick wall
+musique: music
+naviguer: compass navigation
+navigateur: browser globe chrome compass
+neige: snowflake
+nettoyer: broom brush
+note: note sticky-note music
+notification: bell
+nourriture: food utensils
+nouveau: new plus sparkles
+nuage: cloud
+nuit: moon night
+oeil: eye
+oiseau: bird
+ombre: shadow
+option: settings sliders
+orage: storm cloud-lightning
+ordinateur: computer laptop monitor
+ordre: list sort
+oreille: ear
+oreiller: bed
+orbite: orbital orbit
+oublier: x
+ouvrir: open external
+outil: wrench tool hammer
+outils: wrench tool hammer
+page: page file
+panier: shopping cart basket
+panne: bug alert
+papier: file paper
+parametre: settings cog
+parametres: settings cog
+partage: share screen-share
+partager: share screen-share
+parole: speech mic
+passer: skip forward
+patte: paw
+pause: pause
+peinture: paint brush
+periode: calendar
+personne: user person
+peur: ghost
+photo: camera image photo
+piece: coins puzzle
+pied: footprints
+pile: battery stack
+piste: music track
+pistolet: gun
+plage: umbrella sun
+plante: leaf plant sprout
+plein: maximize full
+pluie: rain
+plus: plus
+poing: fist
+poison: skull
+poisson: fish
+police: siren type font
+pomme: apple
+pont: bridge
+porte: door
+position: map-pin
+pouce: thumbs-up
+precedent: previous skip-back
+prison: lock
+prochain: next skip-forward
+processeur: cpu
+profil: user profile
+programme: app code
+protection: shield
+puce: cpu chip
+puissance: power zap
+quitter: log-out x exit phone-off
+raccourci: command keyboard
+radar: radar
+radio: radio
+rafraichir: refresh
+raison: check
+rapide: fast zap gauge
+rapidite: gauge zap
+rechercher: search
+recommencer: refresh rotate
+reglage: settings sliders
+reglages: settings sliders
+reine: crown
+rejoindre: log-in phone
+rembobiner: rewind
+rendez: calendar
+reparer: wrench
+repas: utensils
+repeter: repeat
+repondre: reply
+reseau: network wifi
+restaurant: utensils
+retard: clock
+retour: back undo corner-up-left
+reveil: alarm
+reunion: users video
+robot: bot robot
+roi: crown
+rouage: cog
+roue: wheel
+route: road route
+ruban: ribbon
+sablier: hourglass
+sac: bag backpack
+sang: droplet
+sante: heart activity
+satellite: satellite
+sauter: jump skip
+sauvegarde: save
+sauvegarder: save
+scene: scene clapperboard theater
+science: flask microscope atom
+score: trophy
+serveur: server
+serrure: lock
+seringue: syringe
+silence: mute bell-off volume-x
+signal: signal wifi
+site: globe web
+soldat: soldier
+soleil: sun
+sommeil: moon bed
+son: volume sound speaker audio
+sonnette: bell
+sortie: log-out exit
+souris: mouse
+sourire: smile
+sport: dumbbell trophy
+station: radio
+statistique: chart
+stop: stop square
+stratageme: stratagem orbital eagle
+stylo: pen
+suivant: next skip-forward
+supprimer: trash delete
+surveillance: activity cctv
+tableau: table chart
+tache: check list
+telecharger: download
+telephone: phone smartphone
+television: tv
+temperature: thermometer
+temps: clock timer
+tente: tent
+terre: earth globe
+tete: brain skull
+texte: text type
+theatre: theater drama
+ticket: ticket
+tir: crosshair target
+titre: captions subtitles heading type
+tomber: arrow-down
+tonnerre: zap cloud-lightning
+tortue: turtle
+tour: tower castle
+tourelle: sentry turret
+tourner: rotate
+tournevis: screwdriver wrench
+traduire: languages translate
+train: train
+travail: briefcase
+tresor: gem treasure
+triste: frown sad annoyed
+trophee: trophy
+tuer: skull
+urgence: siren ambulance
+usine: factory
+utilisateur: user
+vaisseau: rocket ship
+valise: luggage briefcase
+valider: check
+vehicule: car truck vehicle
+veille: moon power
+velo: bike
+vent: wind
+ventilateur: fan
+verre: glass
+verrou: lock
+verrouiller: lock
+vetement: shirt
+victoire: trophy
+vide: blank square
+video: video film play
+vie: heart
+vin: wine
+ville: building city
+visage: smile face
+viseur: crosshair scope
+vision: eye
+vitesse: gauge speed zap
+voiture: car
+voix: voice speech mic audio-lines
+volume: volume
+voyage: plane luggage map
+voyant: lamp lightbulb
+vue: eye
+zone: scan map

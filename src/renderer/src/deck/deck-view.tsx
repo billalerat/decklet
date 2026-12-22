@@ -98,6 +98,7 @@ export function DeckView() {
               pages={roots}
               active={page}
               hasProfiles={state.profiles.length > 1}
+              imageUrl={deckImageUrl}
               onShowPage={showPage}
               onShowProfiles={() => setIsChoosing((current) => !current)}
             />
