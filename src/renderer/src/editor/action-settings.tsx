@@ -1,30 +1,48 @@
 import { AppWindow, FolderOpen } from 'lucide-react';
 import { useState } from 'react';
-import { folderPage, type ActionSettings, type DeckState, type Key } from '@shared/model';
+import { isDiscord } from '@shared/actions';
+import type { ActionSettings, DeckState, Icon } from '@shared/model';
+import type { DiscordState } from '@shared/protocol';
 import { api, errorMessage, type Dispatch } from './api';
+import { DiscordSettings } from './discord-settings';
 import { Choice, Field } from './form';
+import { MultiSettings } from './multi-settings';
 import { SoundSettings } from './sound-settings';
 import { ShortcutInput, type Shortcut } from './shortcut-input';
 
-interface Props {
+export interface ActionFormProps {
+  actionId: string;
+  settings: ActionSettings;
+  onChange: (settings: ActionSettings) => void;
+  /** Gives the key the icon of a program. Absent for an action without a key of its own. */
+  onIcon?: (icon: Icon, isOnlyDefault: boolean) => void;
   state: DeckState;
-  pageId: string;
-  position: string;
-  keyData: Key;
+  discord: DiscordState | null;
   dispatch: Dispatch;
   onError: (message: string) => void;
 }
 
-/** The form of each built-in action. Setting names are those of `src-tauri/src/actions`. */
-export function ActionSettingsForm({ state, pageId, position, keyData, dispatch, onError }: Props) {
+/** The form of any built-in action, for a key, another gesture, or a step of a multi-action. */
+export function ActionForm(props: ActionFormProps) {
   // Local draft: waiting for the round trip to the core would move the caret.
-  const [draft, setDraft] = useState<ActionSettings>(keyData.settings);
-
+  const [draft, setDraft] = useState(props.settings);
   const set = (changes: ActionSettings) => {
     const settings = { ...draft, ...changes };
     setDraft(settings);
-    dispatch({ type: 'key.update', pageId, position, patch: { settings } });
+    props.onChange(settings);
   };
+  if (isDiscord(props.actionId)) return <DiscordSettings actionId={props.actionId} discord={props.discord} draft={draft} set={set} onError={props.onError} />;
+  if (props.actionId === 'decklet.flow.multi') return <MultiSettings {...props} settings={draft} set={set} />;
+  return <SystemSettings {...props} draft={draft} set={set} />;
+}
+
+interface SystemSettingsProps extends ActionFormProps {
+  draft: ActionSettings;
+  set: (changes: ActionSettings) => void;
+}
+
+/** Setting names are those of `src-tauri/src/actions`. */
+function SystemSettings({ actionId, draft, set, onIcon, state, discord, dispatch, onError }: SystemSettingsProps) {
   const text = (name: string, fallback = '') => {
     const value = draft[name];
     return typeof value === 'string' ? value : fallback;
@@ -34,11 +52,12 @@ export function ActionSettingsForm({ state, pageId, position, keyData, dispatch,
     onChange: (event: { target: { value: string } }) => set({ [name]: event.target.value }),
   });
 
-  const takeProgramIcon = async (path: string) => {
+  const takeProgramIcon = async (path: string, isOnlyDefault: boolean) => {
+    if (!onIcon) return;
     try {
-      dispatch({ type: 'key.update', pageId, position, patch: { icon: await api.getProgramIcon(path) } });
+      onIcon(await api.getProgramIcon(path), isOnlyDefault);
     } catch (reason) {
-      onError(errorMessage(reason));
+      if (!isOnlyDefault) onError(errorMessage(reason));
     }
   };
 
@@ -48,13 +67,13 @@ export function ActionSettingsForm({ state, pageId, position, keyData, dispatch,
       if (!path) return;
       set({ path });
       // A key without an icon of its own takes the one of its program.
-      if (keyData.icon.kind === 'default') await takeProgramIcon(path);
+      await takeProgramIcon(path, true);
     } catch (reason) {
       onError(errorMessage(reason));
     }
   };
 
-  switch (keyData.actionId) {
+  switch (actionId) {
     case 'decklet.system.run':
       return (
         <>
@@ -77,8 +96,8 @@ export function ActionSettingsForm({ state, pageId, position, keyData, dispatch,
               <Field label="Arguments (facultatif)">
                 <input className="control" spellCheck={false} {...field('args')} />
               </Field>
-              {text('path') && (
-                <button type="button" className="control flex items-center justify-center gap-2" onClick={() => void takeProgramIcon(text('path'))}>
+              {onIcon && text('path') && (
+                <button type="button" className="control flex items-center justify-center gap-2" onClick={() => void takeProgramIcon(text('path'), false)}>
                   <AppWindow size={16} /> Prendre l’icône du programme
                 </button>
               )}
@@ -108,7 +127,21 @@ export function ActionSettingsForm({ state, pageId, position, keyData, dispatch,
             onChange={(mode) => set({ mode })}
           />
           {text('mode', 'shortcut') === 'shortcut' ? (
-            <ShortcutInput value={(draft['shortcut'] as Shortcut | null | undefined) ?? null} onChange={(shortcut) => set({ shortcut })} />
+            <>
+              <ShortcutInput value={(draft['shortcut'] as Shortcut | null | undefined) ?? null} onChange={(shortcut) => set({ shortcut })} />
+              <Field label="Garder enfoncé (millisecondes)">
+                <input
+                  type="number"
+                  min={0}
+                  max={10000}
+                  step={10}
+                  className="control"
+                  value={typeof draft['hold'] === 'number' ? draft['hold'] : 0}
+                  onChange={(event) => set({ hold: Math.min(10_000, Math.max(0, event.target.valueAsNumber || 0)) })}
+                />
+              </Field>
+              <p className="text-xs leading-relaxed text-muted">Si un jeu ne voit pas la touche, essaie 50.</p>
+            </>
           ) : (
             <>
               <Field label="Texte à saisir">
@@ -176,7 +209,7 @@ export function ActionSettingsForm({ state, pageId, position, keyData, dispatch,
       );
 
     case 'decklet.nav.folder': {
-      const folder = folderPage(state.profile.pages, keyData);
+      const folder = state.profile.pages.find((page) => page.id === draft['pageId']);
       if (!folder) return null;
       return (
         <>
@@ -199,6 +232,6 @@ export function ActionSettingsForm({ state, pageId, position, keyData, dispatch,
     }
 
     default:
-      return <SoundSettings actionId={keyData.actionId} settings={draft} set={set} onError={onError} />;
+      return <SoundSettings actionId={actionId} settings={draft} set={set} discord={discord} onError={onError} />;
   }
 }

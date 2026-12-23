@@ -17,16 +17,18 @@ export function DeckPanel({ children, rail }: { children: ReactNode; rail: React
 
 interface KeyGridProps {
   page: Page;
+  /** All the pages of the profile, for the pinned keys. */
+  pages: readonly Page[];
   grid: Grid;
   testId?: string | undefined;
   /** Draws a cell: with its key, or free. `style` places it. */
   children: (position: Position, key: Key | undefined, style: CSSProperties, size: Grid) => ReactNode;
 }
 
-export function KeyGrid({ page, grid, testId, children }: KeyGridProps) {
+export function KeyGrid({ page, pages, grid, testId, children }: KeyGridProps) {
   return (
     <div className="key-grid" data-testid={testId} style={{ '--columns': grid.columns, '--rows': grid.rows }}>
-      {layout(page, grid).map(({ position, key, size }) => {
+      {layout(page, grid, pages).map(({ position, key, size }) => {
         const [column = 0, row = 0] = position.split(',').map(Number);
         const style = {
           gridColumn: `${column + 1} / span ${size.columns}`,

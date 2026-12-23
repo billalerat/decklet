@@ -39,7 +39,7 @@ export function PageStrip({ pages, grid, active, dispatch }: Props) {
         <span inert className="block size-full">
           <DeckPanel rail={null}>
             <div className="deck-page">
-              <KeyGrid page={page} grid={grid}>
+              <KeyGrid page={page} pages={pages} grid={grid}>
                 {(position, keyData, style, size) =>
                   keyData ? (
                     <span key={position} style={style}><KeyFace keyData={keyData} size={size} imageUrl={editorImageUrl} /></span>

@@ -57,6 +57,7 @@ class Session {
         DECKLET_TEST_PICK: this.home,
         // Never the real sound and music of this PC, nor its real Discord.
         DECKLET_FAKE_PC: '1',
+        DECKLET_FAKE_PROGRAMS: join(this.home, 'programs.txt'),
         DECKLET_DISCORD_PIPE: this.discord?.pipe ?? `decklet-none-${port}-`,
         DECKLET_DISCORD_API: this.discord?.api ?? 'http://127.0.0.1:1',
         DECKLET_PICKER_PROCESS: String(this.discord?.pickerProcess ?? 0),
@@ -269,6 +270,19 @@ const scenarios = {
     await until('person volume', async () => (await cell(editor, '4,0').locator('.cap-text').innerText()) === 'Ana\n140 %');
     assert.equal(discord.person.volume, 140);
     step('volume d’une personne');
+
+    await place('0,2', 'Curseurs de volume');
+    await editor.getByLabel('Curseur 1', { exact: true }).selectOption({ label: 'Ana' });
+    const fader = deck.locator('[data-key="0,2"] .fader').first();
+    await fader.getByText('140 %').waitFor();
+    const track = await fader.locator('.fader-track').boundingBox();
+    await deck.mouse.click(track.x + track.width / 2, track.y + track.height * 0.75);
+    await until('slider reaches discord', () => Math.abs(discord.person.volume - 50) < 4);
+    await fader.locator('.fader-label').click();
+    await until('muted in discord', () => discord.person.mute);
+    await fader.locator('.fader-label').click();
+    await until('back', () => !discord.person.mute);
+    step('curseur pour le volume d’un ami');
 
     await place('0,1', 'Partager l’écran');
     const idle = await icon(deck, 'Partager l’écran');
@@ -490,6 +504,127 @@ const scenarios = {
     step('grande touche de musique : bouton précédent');
   },
 
+  async advanced({ session, editor, home, label, place, openDeck, step }) {
+    const page = (n) => editor.getByRole('navigation').getByRole('button', { name: `Page ${n}`, exact: true });
+    const action = (name) => editor.getByLabel(name, { exact: true });
+    await place('0,0', 'Curseurs de volume');
+    await place('2,0', 'Volume');
+    await editor.getByLabel('De combien').fill('10');
+    await editor.getByRole('button', { name: 'Double appui' }).click();
+    await action('Action du double appui').selectOption({ label: 'Volume' });
+    await editor.getByRole('button', { name: 'Mettre à', exact: true }).click();
+    await editor.getByLabel('Volume (%)').fill('20');
+    await editor.getByRole('button', { name: 'Appui long' }).click();
+    await action('Action de l’appui long').selectOption({ label: 'Volume' });
+    await editor.getByRole('button', { name: 'Couper', exact: true }).click();
+    await shot(editor, 'gestures');
+    const deck = await openDeck();
+    // Only the page shown: a pinned key is on the next one too.
+    const key = (position) => deck.getByTestId('deck-grid').locator(`[data-key="${position}"]`);
+    const master = key('0,0').locator('.fader-value').first();
+    await master.getByText('72 %').waitFor();
+    await key('2,0').click();
+    await master.getByText('82 %').waitFor();
+    await key('2,0').click();
+    await pause(60);
+    await key('2,0').click();
+    await master.getByText('20 %').waitFor();
+    await key('2,0').click({ delay: 650 });
+    await master.getByText('Coupé').waitFor();
+    await key('2,0').click({ delay: 650 });
+    await master.getByText('20 %').waitFor();
+    step('appui, double appui et appui long sur une même touche');
+
+    await place('3,0', 'Multi-action');
+    for (const amount of ['30', '45']) {
+      await editor.getByLabel('Ajouter une action').selectOption({ label: 'Volume' });
+      await editor.getByRole('button', { name: 'Mettre à', exact: true }).click();
+      await editor.getByLabel('Volume (%)').fill(amount);
+    }
+    await editor.getByRole('button', { name: 'Monter l’action 2' }).click();
+    await shot(editor, 'multi');
+    await key('3,0').click();
+    await outcome(deck, 'Multi-action', 'ok');
+    await master.getByText('30 %').waitFor();
+    step('multi-action : deux actions, dans l’ordre choisi');
+
+    await place('4,0', 'Minuteur');
+    await editor.getByLabel('Minutes').fill('0');
+    await editor.getByLabel('Secondes').fill('2');
+    await key('4,0').getByText('0:02').waitFor();
+    await key('4,0').click();
+    await key('4,0').locator('[data-ringing="true"]').waitFor();
+    await key('4,0').getByText('Terminé').waitFor();
+    await key('4,0').click();
+    await key('4,0').getByText('0:02').waitFor();
+    step('minuteur : lancer, sonner, arrêter');
+
+    await cell(editor, '4,0').click();
+    await editor.keyboard.press('Control+c');
+    await cell(editor, '4,1').click();
+    await editor.keyboard.press('Control+v');
+    await until('pasted', async () => (await label('4,1')).startsWith('Minuteur'));
+    await editor.keyboard.press('Control+z');
+    await until('undone', async () => (await label('4,1')).startsWith('Case vide'));
+    await editor.keyboard.press('Control+y');
+    await until('redone', async () => (await label('4,1')).startsWith('Minuteur'));
+    await editor.getByLabel('Titre').fill('Pâtes');
+    await cell(editor, '4,1').getByText('Pâtes').waitFor();
+    await editor.getByRole('button', { name: 'Annuler la dernière modification' }).click();
+    await until('form follows', async () => (await editor.getByLabel('Titre').inputValue()) === '');
+    step('copier, coller, annuler, rétablir');
+
+    await editor.getByLabel('Ajouter une page').click();
+    await page(1).click();
+    await cell(editor, '4,1').click({ button: 'right' });
+    await shot(editor, 'menu');
+    await editor.getByRole('menuitem', { name: 'Épingler' }).click();
+    await page(2).click();
+    await until('pinned', async () => (await label('4,1')).startsWith('Minuteur'));
+    await key('4,1').getByText('0:02').waitFor();
+    step('touche épinglée sur toutes les pages');
+
+    // Two folders deep would be too long to click: the format is tested in Rust, here the way in.
+    const profile = join(home, 'made', 'Profiles', '7A0B.sdProfile');
+    const id = '11111111-2222-3333-4444-555555555555';
+    await mkdir(join(profile, 'Profiles', id), { recursive: true });
+    await writeFile(join(profile, 'manifest.json'), JSON.stringify({ Name: 'Mes raccourcis', Pages: { Pages: [id] }, Version: '3.0' }));
+    const keys = {
+      '0,0': { UUID: 'com.elgato.streamdeck.system.website', Settings: { path: 'https://exemple.fr' }, States: [{ Title: 'Exemple' }] },
+      '1,0': { UUID: 'com.inconnu.action', Name: 'Mystère', Settings: {}, States: [{}] },
+    };
+    await writeFile(join(profile, 'Profiles', id, 'manifest.json'), JSON.stringify({ Controllers: [{ Actions: keys, Type: 'Keypad' }] }));
+    const zip = join(home, 'import.zip');
+    await promisify(execFile)('C:\\Windows\\System32\\tar.exe', ['-a', '-cf', zip, '-C', join(home, 'made'), 'Profiles']);
+    await rename(zip, join(home, 'import.streamDeckProfile'));
+    await editor.getByRole('button', { name: 'Importer', exact: true }).first().click();
+    await editor.getByRole('button', { name: 'Choisir un fichier…' }).click();
+    const dialog = editor.getByRole('dialog', { name: 'Importer' });
+    await dialog.getByText('Profil « Mes raccourcis » importé : 2 touches.').waitFor();
+    await dialog.getByText('Mystère').waitFor();
+    await shot(editor, 'import');
+    await dialog.getByRole('button', { name: 'Fermer' }).click();
+    await until('imported', async () => (await label('0,0')).startsWith('Exemple'));
+    step('importer un profil Elgato');
+
+    await editor.keyboard.press('Escape');
+    await shot(editor, 'profile-apps');
+    // The list of open programs is the one of this PC: the rule is added by the core.
+    await editor.evaluate(() => window.__TAURI_INTERNALS__.invoke('dispatch', { command: { type: 'profile.setApps', apps: [{ app: 'Jeu.exe', name: 'Un jeu', whileOpen: false }] } }));
+    await editor.getByText('Un jeu', { exact: true }).waitFor();
+    await editor.getByLabel('Profil', { exact: true }).selectOption({ label: 'Par défaut' });
+    const shown = () => editor.getByLabel('Profil', { exact: true }).evaluate((select) => select.selectedOptions[0].textContent);
+    const programs = (front) => writeFile(join(home, 'programs.txt'), front);
+    await programs('explorer.exe');
+    await until('default', async () => (await shown()) === 'Par défaut');
+    await pause(1000);
+    await programs('JEU.EXE');
+    await until('profile of the game', async () => (await shown()) === 'Mes raccourcis');
+    await programs('explorer.exe');
+    await until('back after the game', async () => (await shown()) === 'Par défaut');
+    step('le profil suit le jeu, puis revient');
+  },
+
   async icons({ session, editor, home, label, place, openDeck, step }) {
     const results = editor.getByRole('group', { name: 'Icônes trouvées' });
     const search = (text) => editor.getByLabel('Chercher une icône').fill(text);
@@ -596,7 +731,7 @@ const scenarios = {
 
     await cell(editor, '0,0').click();
     await editor.keyboard.press('Delete');
-    await editor.getByRole('button', { name: 'Annuler' }).click();
+    await editor.getByRole('button', { name: 'Annuler', exact: true }).click();
     assert.match(await label('0,0'), /dossier/);
     await editor.keyboard.press('Escape');
     await cell(editor, '0,0').click();

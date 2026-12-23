@@ -33,7 +33,7 @@ export function SettingsDialog({ preferences, onChange, onOpenLan, onClose, onEr
       return api.getPreferences().then(onChange);
     });
   /** The box answers at once, and goes back if the app refuses. */
-  const toggle = (type: 'keepRunning' | 'startsWithWindows') => (value: boolean) => {
+  const toggle = (type: 'keepRunning' | 'startsWithWindows' | 'autoProfile') => (value: boolean) => {
     if (preferences) onChange({ ...preferences, [type]: value });
     void change({ type, value });
   };
@@ -80,6 +80,13 @@ export function SettingsDialog({ preferences, onChange, onOpenLan, onClose, onEr
           checked={preferences?.keepRunning ?? false}
           disabled={!preferences}
           onChange={toggle('keepRunning')}
+        />
+        <Toggle
+          label="Changer de profil selon l’application"
+          detail="Chaque profil dit avec quels jeux ou applications il s’affiche. Pour le régler, ne sélectionne aucune touche."
+          checked={preferences?.autoProfile ?? false}
+          disabled={!preferences}
+          onChange={toggle('autoProfile')}
         />
         {preferences?.startsWithWindows !== null && (
           <Toggle

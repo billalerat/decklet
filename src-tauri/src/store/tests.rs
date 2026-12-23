@@ -20,6 +20,11 @@ fn at(column: u8, row: u8) -> Position {
     Position { column, row }
 }
 
+/// Without the history, which is not saved.
+fn saved(store: &DeckStore) -> DeckState {
+    DeckState { revision: 0, can_undo: false, can_redo: false, can_paste: false, ..store.state() }
+}
+
 impl DeckStore {
     fn assign(&mut self, position: Position, action: &str) {
         let page_id = self.active_page_id();
@@ -132,7 +137,7 @@ fn large_keys_never_overlap() {
     assert!(store.key_at(at(3, 1)).is_some_and(|key| key.action_id == OPEN_URL));
 
     store.flush().unwrap();
-    assert_eq!(open(&folder).state(), store.state());
+    assert_eq!(saved(&open(&folder)), saved(&store));
 }
 
 #[test]
@@ -219,12 +224,12 @@ fn restores_everything_after_a_restart() {
     store.dispatch(Command::GridResize { columns: Some(8), rows: Some(4) }).unwrap();
     store.dispatch(Command::PageCreate).unwrap();
     store.flush().unwrap();
-    assert_eq!(open(&folder).state(), store.state());
+    assert_eq!(saved(&open(&folder)), saved(&store));
 
     store.dispatch(Command::ProfileDelete { profile_id: store.active_profile().id }).unwrap();
     store.flush().unwrap();
     assert_eq!(fs::read_dir(folder.path().join("profiles")).unwrap().count(), 1);
-    assert_eq!(open(&folder).state(), store.state());
+    assert_eq!(saved(&open(&folder)), saved(&store));
 }
 
 #[test]
@@ -251,7 +256,7 @@ fn keeps_changes_while_the_disk_refuses_them() {
     assert!(store.flush().is_err());
     fs::rename(&away, &profiles).unwrap();
     store.flush().unwrap();
-    assert_eq!(open(&folder).state(), store.state());
+    assert_eq!(saved(&open(&folder)), saved(&store));
     assert_eq!(fs::read_dir(&profiles).unwrap().count(), 1, "no temporary file left");
 }
 
@@ -266,4 +271,89 @@ fn accepts_only_real_images() {
     assert_eq!(style, crate::model::ImageStyle::Tile);
     assert_eq!(store.files().read_image(&file).unwrap().1, "image/svg+xml");
     assert!(store.files().read_image("../settings.json").is_none());
+}
+
+#[test]
+fn undoes_and_redoes() {
+    let (folder, mut store) = new_store();
+    let page_id = store.active_page_id();
+    let empty = saved(&store);
+    assert!(store.dispatch(Command::Undo).is_err());
+    store.assign(at(0, 0), RUN);
+    let title = |text: &str| Command::KeyUpdate {
+        page_id,
+        position: at(0, 0),
+        patch: KeyPatch { title: Some(text.into()), ..KeyPatch::default() },
+    };
+    for text in ["J", "Je", "Jeu"] {
+        store.dispatch(title(text)).unwrap();
+    }
+    store.dispatch(Command::PageCreate).unwrap();
+    let full = saved(&store);
+
+    store.dispatch(Command::Undo).unwrap();
+    assert_eq!((store.active_page_id(), store.active_profile().pages.len()), (page_id, 1), "back to the page of the change");
+    store.dispatch(Command::Undo).unwrap();
+    assert_eq!(store.key_at(at(0, 0)).unwrap().title, "", "a word typed at once is one change");
+    store.dispatch(Command::Undo).unwrap();
+    assert_eq!(saved(&store), empty);
+    assert!(!store.state().can_undo && store.state().can_redo);
+    for _ in 0..3 {
+        store.dispatch(Command::Redo).unwrap();
+    }
+    assert_eq!(saved(&store), full);
+
+    // A deleted profile comes back, on the disk too.
+    store.dispatch(Command::ProfileCreate { name: "Jeux".into() }).unwrap();
+    store.flush().unwrap();
+    store.dispatch(Command::ProfileDelete { profile_id: store.active_profile().id }).unwrap();
+    store.flush().unwrap();
+    store.dispatch(Command::Undo).unwrap();
+    store.flush().unwrap();
+    assert_eq!(open(&folder).state().profiles.len(), 2);
+}
+
+#[test]
+fn copies_folders_to_another_profile() {
+    let (_folder, mut store) = new_store();
+    store.assign(at(0, 0), FOLDER);
+    let inside = folder_page(store.key_at(at(0, 0)).unwrap()).unwrap();
+    store.dispatch(Command::KeyAssign { page_id: inside, position: at(1, 0), action_id: FOLDER.into() }).unwrap();
+    store.dispatch(Command::KeyCopy { page_id: store.active_page_id(), position: at(0, 0) }).unwrap();
+    store.dispatch(Command::ProfileCreate { name: "Copie".into() }).unwrap();
+    let page_id = store.active_page_id();
+    store.dispatch(Command::KeyPaste { page_id, position: at(2, 1) }).unwrap();
+
+    let pages = &store.active_profile().pages;
+    assert_eq!(pages.len(), 3, "the page, the folder, and the folder inside");
+    let copy = store.active_profile().page(folder_page(store.key_at(at(2, 1)).unwrap()).unwrap()).unwrap();
+    assert!(copy.id != inside && copy.parent_id == Some(page_id));
+    let nested = folder_page(&copy.keys[&at(1, 0)]).unwrap();
+    assert_eq!(store.active_profile().page(nested).unwrap().parent_id, Some(copy.id));
+    let mut profile = store.active_profile().clone();
+    assert!(!repair(&mut profile), "nothing to repair");
+}
+
+#[test]
+fn pinned_keys_are_on_every_page() {
+    let (_folder, mut store) = new_store();
+    let first = store.active_page_id();
+    store.assign(at(0, 0), DISCORD_MUTE);
+    let id = store.key_at(at(0, 0)).unwrap().id;
+    store.dispatch(Command::PageCreate).unwrap();
+    let second = store.active_page_id();
+    assert!(store.key_at(at(0, 0)).is_none());
+    store.dispatch(Command::KeyPin { page_id: first, position: at(0, 0), pinned: true }).unwrap();
+    assert_eq!(store.key_at(at(0, 0)).unwrap().id, id);
+
+    // Changed from the page where it is only shown.
+    store.shift(at(0, 0), at(1, 1));
+    assert_eq!(store.active_profile().page(first).unwrap().keys[&at(1, 1)].id, id);
+    store.dispatch(Command::KeyAssign { page_id: second, position: at(2, 1), action_id: RUN.into() }).unwrap();
+    store.shift(at(1, 1), at(2, 1));
+    assert_eq!(store.key_at(at(2, 1)).unwrap().action_id, RUN, "a key of the page itself comes first");
+
+    store.dispatch(Command::KeyDelete { page_id: second, position: at(2, 1) }).unwrap();
+    store.dispatch(Command::PageDelete { page_id: first }).unwrap();
+    assert_eq!(store.active_profile().page(second).unwrap().keys[&at(2, 1)].id, id, "it moves when its page goes away");
 }

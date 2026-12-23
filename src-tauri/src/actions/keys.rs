@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use enigo::{
     Direction::{Click, Press, Release},
     Enigo, Key, Keyboard,
@@ -7,6 +9,7 @@ use serde::Deserialize;
 use super::ActionResult;
 
 const MAX_TEXT: usize = 5000;
+const MAX_HOLD: u64 = 10_000;
 
 #[derive(Deserialize)]
 #[serde(tag = "mode", rename_all = "camelCase")]
@@ -14,6 +17,9 @@ pub enum Settings {
     Shortcut {
         #[serde(default)]
         shortcut: Option<Shortcut>,
+        /// Milliseconds before the key is released: some games miss a press that is too short.
+        #[serde(default)]
+        hold: u64,
     },
     Text {
         #[serde(default)]
@@ -50,9 +56,9 @@ pub async fn run(settings: Settings) -> ActionResult {
         let mut enigo = Enigo::new(&enigo::Settings::default())
             .map_err(|error| format!("Simulation du clavier indisponible : {error}"))?;
         match settings {
-            Settings::Shortcut { shortcut } => {
+            Settings::Shortcut { shortcut, hold } => {
                 let shortcut = shortcut.ok_or("Enregistre un raccourci.")?;
-                press(&mut enigo, &shortcut)?;
+                press(&mut enigo, &shortcut, Duration::from_millis(hold.min(MAX_HOLD)))?;
                 Ok("Raccourci envoyé.".into())
             }
             Settings::Text { text, enter } => {
@@ -71,7 +77,7 @@ pub async fn run(settings: Settings) -> ActionResult {
     .map_err(|error| error.to_string())?
 }
 
-fn press(enigo: &mut impl Keyboard, shortcut: &Shortcut) -> Result<(), String> {
+fn press(enigo: &mut impl Keyboard, shortcut: &Shortcut, hold: Duration) -> Result<(), String> {
     let key = main_key(shortcut)?;
     let modifiers = [
         (shortcut.ctrl, Key::Control),
@@ -83,7 +89,13 @@ fn press(enigo: &mut impl Keyboard, shortcut: &Shortcut) -> Result<(), String> {
 
     let mut result = wanted().try_for_each(|modifier| enigo.key(modifier, Press));
     if result.is_ok() {
-        result = enigo.key(key, Click);
+        result = if hold.is_zero() {
+            enigo.key(key, Click)
+        } else {
+            let pressed = enigo.key(key, Press);
+            std::thread::sleep(hold);
+            pressed.and(enigo.key(key, Release))
+        };
     }
     // Always released, even after an error: a stuck Ctrl key would be a nightmare.
     for modifier in wanted().collect::<Vec<_>>().into_iter().rev() {
@@ -187,6 +199,26 @@ fn named_key(code: &str) -> Option<Key> {
         "F18" => Key::F18,
         "F19" => Key::F19,
         "F20" => Key::F20,
+        #[cfg(windows)]
+        "Numpad0" => Key::Numpad0,
+        #[cfg(windows)]
+        "Numpad1" => Key::Numpad1,
+        #[cfg(windows)]
+        "Numpad2" => Key::Numpad2,
+        #[cfg(windows)]
+        "Numpad3" => Key::Numpad3,
+        #[cfg(windows)]
+        "Numpad4" => Key::Numpad4,
+        #[cfg(windows)]
+        "Numpad5" => Key::Numpad5,
+        #[cfg(windows)]
+        "Numpad6" => Key::Numpad6,
+        #[cfg(windows)]
+        "Numpad7" => Key::Numpad7,
+        #[cfg(windows)]
+        "Numpad8" => Key::Numpad8,
+        #[cfg(windows)]
+        "Numpad9" => Key::Numpad9,
         "MediaPlayPause" => Key::MediaPlayPause,
         "MediaTrackNext" => Key::MediaNextTrack,
         "MediaTrackPrevious" => Key::MediaPrevTrack,
@@ -241,7 +273,7 @@ mod tests {
     #[test]
     fn presses_and_releases_in_order() {
         let mut recorder = Recorder::default();
-        press(&mut recorder, &ctrl_shift("M", "Semicolon")).unwrap();
+        press(&mut recorder, &ctrl_shift("M", "Semicolon"), Duration::ZERO).unwrap();
         let key = format!("{:?} Click", character_key('m').unwrap());
         assert_eq!(recorder.log, ["Control Press", "Shift Press", &key, "Shift Release", "Control Release"]);
     }
@@ -257,14 +289,14 @@ mod tests {
     #[test]
     fn releases_modifiers_after_an_error() {
         let mut recorder = Recorder { fail_on_click: true, ..Recorder::default() };
-        assert!(press(&mut recorder, &ctrl_shift("ArrowUp", "ArrowUp")).is_err());
+        assert!(press(&mut recorder, &ctrl_shift("ArrowUp", "ArrowUp"), Duration::ZERO).is_err());
         assert_eq!(recorder.log[2..], ["Shift Release", "Control Release"]);
     }
 
     #[test]
     fn refuses_dead_keys_before_pressing_anything() {
         let mut recorder = Recorder::default();
-        assert!(press(&mut recorder, &ctrl_shift("Dead", "BracketLeft")).is_err());
+        assert!(press(&mut recorder, &ctrl_shift("Dead", "BracketLeft"), Duration::ZERO).is_err());
         assert!(recorder.log.is_empty());
     }
 

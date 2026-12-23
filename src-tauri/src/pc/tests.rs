@@ -5,7 +5,7 @@ use serde_json::json;
 use super::*;
 use crate::{
     actions::builtin::*,
-    model::{Command, DeckInput, KeyButton, KeyPatch, Light, Position, Widget},
+    model::{Command, DeckInput, Gesture, KeyAction, KeyButton, KeyPatch, Light, Position, TimerPhase, Widget},
 };
 
 struct Bench {
@@ -27,10 +27,33 @@ async fn bench(keys: &[(&str, serde_json::Value)]) -> Bench {
         core.dispatch(Command::KeyUpdate { page_id: page, position, patch }).unwrap();
     }
     start(&core);
+    crate::timers::start(&core);
     Bench { core, page, _folder: folder }
 }
 
 impl Bench {
+    fn position(column: u8) -> Position {
+        Position { column, row: 0 }
+    }
+
+    fn set_gesture(&self, column: u8, gesture: Gesture, action: &str, settings: serde_json::Value) {
+        let action = KeyAction { action_id: action.into(), settings: settings.as_object().unwrap().clone() };
+        let position = Self::position(column);
+        self.core.dispatch(Command::KeySetGesture { page_id: self.page, position, gesture, action: Some(action) }).unwrap();
+    }
+
+    /// A finger on a key, for this many milliseconds.
+    async fn touch(&self, column: u8, millis: u64) {
+        let (page_id, position) = (self.page, Self::position(column));
+        self.core.handle_input(DeckInput::KeyDown { page_id, position });
+        tokio::time::sleep(Duration::from_millis(millis)).await;
+        self.core.handle_input(DeckInput::KeyUp { page_id, position });
+    }
+
+    async fn master(&self) -> u32 {
+        (self.core.pc().read_level(&Target::Master).await.unwrap().volume * 100.0).round() as u32
+    }
+
     fn display(&self, column: u8) -> Option<crate::model::Display> {
         let key = self.core.state().profile.pages[0].keys[&Position { column, row: 0 }].id;
         self.core.presentation().displays.into_iter().find(|display| display.key_id == key)
@@ -127,4 +150,73 @@ fn shortens_the_names_of_devices() {
     ] {
         assert_eq!(keys::short_device_name(name), short);
     }
+}
+
+#[tokio::test]
+async fn one_key_three_gestures() {
+    let set = |amount| json!({ "target": "master", "change": "set", "amount": amount });
+    let bench = bench(&[(VOLUME, set(10))]).await;
+    bench.set_gesture(0, Gesture::Double, VOLUME, set(20));
+    bench.set_gesture(0, Gesture::Long, VOLUME, set(30));
+
+    bench.touch(0, 30).await;
+    assert_eq!(bench.master().await, 72, "a second press may still come");
+    tokio::time::sleep(Duration::from_millis(330)).await;
+    assert_eq!(bench.master().await, 10);
+
+    bench.touch(0, 30).await;
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    bench.touch(0, 30).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(bench.master().await, 20, "only the double press");
+
+    bench.touch(0, 600).await;
+    tokio::time::sleep(Duration::from_millis(330)).await;
+    assert_eq!(bench.master().await, 30, "only the long press");
+    let refused = Command::KeySetGesture { page_id: bench.page, position: Bench::position(0), gesture: Gesture::Long, action: Some(KeyAction { action_id: FOLDER.into(), settings: Default::default() }) };
+    assert!(bench.core.dispatch(refused).is_err());
+}
+
+#[tokio::test]
+async fn several_actions_on_one_key() {
+    let volume = |amount| json!({ "actionId": VOLUME, "settings": { "target": "master", "change": "up", "amount": amount }, "wait": 10 });
+    let bench = bench(&[
+        (MULTI, json!({ "steps": [volume(5), volume(10)] })),
+        (MULTI, json!({ "mode": "alternate", "steps": [volume(1), volume(2)] })),
+        (MULTI, json!({ "steps": [volume(1), { "actionId": OPEN_URL, "settings": { "url": "" } }, volume(1)] })),
+        (MULTI, json!({ "steps": [] })),
+    ])
+    .await;
+    assert_eq!(bench.press(0).await, "2 actions faites.");
+    assert_eq!(bench.master().await, 87);
+    for expected in [88, 90, 91] {
+        bench.press(1).await;
+        assert_eq!(bench.master().await, expected);
+    }
+    let error = bench.core.run_key(bench.page, Bench::position(2)).await.unwrap_err();
+    assert!(error.starts_with("Action 2 :"), "{error}");
+    assert_eq!(bench.master().await, 92, "stops at the first problem");
+    assert!(bench.core.run_key(bench.page, Bench::position(3)).await.is_err());
+}
+
+#[tokio::test]
+async fn timers_count_pause_and_ring() {
+    let bench = bench(&[(TIMER, json!({ "seconds": 1 })), (TIMER, json!({ "kind": "stopwatch" }))]).await;
+    let timer = |display: &crate::model::Display| match &display.widget {
+        Some(Widget::Timer { text, phase, .. }) => (text.clone(), *phase),
+        other => panic!("{other:?}"),
+    };
+    bench.until(0, "ready", |display| timer(display) == ("0:01".into(), TimerPhase::Idle)).await;
+    bench.touch(0, 20).await;
+    bench.touch(1, 20).await;
+    bench.until(0, "running", |display| timer(display).1 == TimerPhase::Running).await;
+    bench.touch(0, 20).await;
+    bench.until(0, "paused", |display| timer(display).1 == TimerPhase::Paused).await;
+    bench.touch(0, 20).await;
+    bench.until(0, "ringing", |display| timer(display) == ("0:00".into(), TimerPhase::Ringing)).await;
+    bench.touch(0, 20).await;
+    bench.until(0, "ready again", |display| timer(display) == ("0:01".into(), TimerPhase::Idle)).await;
+    bench.until(1, "counts up", |display| timer(display).0 == "0:01").await;
+    bench.touch(1, 600).await;
+    bench.until(1, "a long press resets", |display| timer(display) == ("0:00".into(), TimerPhase::Idle)).await;
 }

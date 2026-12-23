@@ -23,7 +23,13 @@ Prérequis pour développer : Node 22+, Rust stable et, sous Windows, les outils
 src-tauri/src/
   model.rs     données, commandes et événements
   core.rs      état, appuis de touches, enregistrement ; ne dépend d'aucune fenêtre
+  press.rs     appui, double appui, appui long
   store/       profils, pages, dossiers, touches → JSON
+    history.rs   annuler, rétablir, copier, coller
+  timers.rs    minuteurs et chronomètres
+  auto_profile.rs  profil selon l'application au premier plan
+  elgato.rs    lecture des profils et des touches du logiciel Elgato
+  imports.rs   ce que l'éditeur peut importer
   actions/     actions natives
   server.rs    HTTP + WebSocket du deck virtuel
   discord/     pilotage local de Discord
@@ -107,6 +113,18 @@ Une touche vivante décrit ce qu'elle montre avec `Widget` (`model.rs`), dessin�
 sont dans `deck/use-deck-gestures.ts` : `data-slider` pour un curseur, `data-button` pour un bouton dans une touche.
 Les tests ne touchent jamais au vrai son : `DECKLET_FAKE_PC=1`.
 
+## Touches avancées
+
+- **Appui, double appui, appui long** : `press.rs` n'attend que pour les touches qui ont un autre geste, les autres agissent
+  tout de suite. Pour les actions intégrées seulement.
+- **Multi-action** : à la suite (avec une pause réglable), une par appui, ou au hasard. Deux suites ne se mélangent jamais.
+- **Touche épinglée** : elle reste sur sa page (`pinned`) et s'affiche sur les autres là où sa place est libre. `visible_keys`
+  (Rust) et `visibleKeys` (TypeScript) font le même calcul.
+- **Profil automatique** : chaque profil a sa liste d'applications. Seul un changement d'application compte : l'utilisateur
+  peut choisir un autre profil pendant un jeu et le garder.
+- **Import Elgato** : profils et touches des versions 6 à 8, et profils présents sur le PC. Les actions sans équivalent sont
+  gardées telles quelles : elles marchent si leur plugin est installé.
+
 ## Plugins Stream Deck
 
 Decklet lance les plugins faits pour le SDK officiel : Node.js (Node 20+ doit être installé), programmes
@@ -119,7 +137,7 @@ Pris en charge : `registerPlugin`, `registerPropertyInspector`, `willAppear`, `w
 `logMessage`, `setSettings`, `getSettings`, `setGlobalSettings`, `getGlobalSettings`, `setResources`,
 `getResources`, `sendToPlugin`, `sendToPropertyInspector`.
 
-Pas encore : molettes et écrans tactiles, multi-actions, `switchToProfile`, `applicationDidLaunch`,
+Pas encore : molettes et écrans tactiles, plugins dans une multi-action, `switchToProfile`, `applicationDidLaunch`,
 `systemDidWakeUp`, liens `streamdeck://`. Les plugins du Marketplace protégés par DRM ne marchent que dans
 le logiciel d'Elgato.
 
@@ -159,8 +177,8 @@ La suite est dans [docs/plan.md](docs/plan.md) :
 - [x] Étape 1 : écran tactile
 - [x] Étape 2 : look « Console »
 - [x] Étape 3 : bibliothèque d'icônes
-- [ ] Étape 4 : son, musique, état du PC (à valider)
-- [ ] Étape 5 : touches avancées
+- [x] Étape 4 : son, musique, état du PC
+- [ ] Étape 5 : touches avancées (à valider)
 - [ ] Étape 6 : profils, OBS, installateur
 
 ## Crédits

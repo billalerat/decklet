@@ -34,7 +34,7 @@ export function MixerPanel({ channels, size }: { channels: Channel[]; size: Grid
           <span className="fader-label" data-button={channel.isAvailable ? encode({ kind: 'mute', index }) : undefined}>
             <span className="fader-name">{channel.name}</span>
             <span className="fader-value">
-              {channel.isMuted ? <><VolumeX size="1.1em" /> Coupé</> : channel.isAvailable ? `${Math.round(channel.volume * 100)} %` : 'Pas de son'}
+              {channel.isMuted ? <><VolumeX size="1.1em" /> Coupé</> : channel.isAvailable ? `${channel.percent} %` : 'Pas de son'}
             </span>
           </span>
         </span>
@@ -90,6 +90,19 @@ function PlayerButton({ command, icon: Icon, label, isMain = false }: PlayerButt
     <span className="player-button" data-main={isMain} data-command={command} aria-label={label} role="img" data-button={encode({ kind: 'media', command })}>
       <Icon size="1em" strokeWidth={1.5} fill="currentColor" />
     </span>
+  );
+}
+
+/** Time left, with a groove that empties. */
+export function TimerFace({ timer, title }: { timer: Extract<Widget, { kind: 'timer' }>; title: string }) {
+  const names = { idle: '', running: '', paused: 'En pause', ringing: 'Terminé' };
+  return (
+    <>
+      <span className="cap-lamp" />
+      <span className="timer-text" data-long={timer.text.length > 5}>{timer.text}</span>
+      <span className="timer-groove"><span style={{ transform: `scaleX(${timer.progress})` }} /></span>
+      <span className="cap-text"><span data-title className="cap-title">{names[timer.phase] || title || 'Minuteur'}</span></span>
+    </>
   );
 }
 

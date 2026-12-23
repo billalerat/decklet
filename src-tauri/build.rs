@@ -35,6 +35,10 @@ fn main() {
         "remove_icon_folder",
         "get_program_icon",
         "get_sound_choices",
+        "get_elgato_profiles",
+        "import_elgato_profile",
+        "import_file",
+        "get_applications",
     ]);
     // Without `supportedOS`, Windows ignores the transparency of the window that receives touches.
     let windows = tauri_build::WindowsAttributes::new().app_manifest(include_str!("app.manifest"));

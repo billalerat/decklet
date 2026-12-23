@@ -1,11 +1,14 @@
 //! What the keys for sound, music and sensors show, and what happens when they are pressed.
 
 use serde::Deserialize;
+use serde_json::json;
 
 
-use super::{LevelChange, MediaCommand, Pc, Side, State, Target, choose};
+use super::{Level, LevelChange, MediaCommand, Pc, Side, State, Target, choose};
 use crate::{
     actions::{ActionResult, builtin},
+    core::Core,
+    discord::DiscordState,
     model::{ActionSettings, Channel, Display, Gauge, Key, KeyButton, Light, Widget},
 };
 
@@ -114,9 +117,9 @@ pub struct MonitorSettings {
     sensor: Sensor,
 }
 
-pub fn display(key: &Key, state: &State) -> Display {
+pub fn display(key: &Key, state: &State, discord: &DiscordState) -> Display {
     let shown = match key.action_id.as_str() {
-        builtin::MIXER => Display { widget: Some(mixer(&read(&key.settings), state)), ..Display::default() },
+        builtin::MIXER => Display { widget: Some(mixer(&read(&key.settings), state, discord)), ..Display::default() },
         builtin::VOLUME => volume(&read(&key.settings), state),
         builtin::AUDIO_DEVICE => device(&read(&key.settings), state),
         builtin::PLAYER => player(&read(&key.settings), state),
@@ -136,6 +139,7 @@ fn default_name(target: &Target) -> String {
         Target::Microphone => "Micro".into(),
         Target::Front => "Jeu".into(),
         Target::App { app } => app.strip_suffix(".exe").unwrap_or(app).to_owned(),
+        Target::Person { .. } => "Discord".into(),
     }
 }
 
@@ -143,12 +147,24 @@ fn name_of(name: &str, target: &Target) -> String {
     if name.is_empty() { default_name(target) } else { name.to_owned() }
 }
 
-fn mixer(settings: &MixerSettings, state: &State) -> Widget {
+/// Discord goes up to 200 %: the middle of the slider is the normal volume.
+const MAX_PERSON: f32 = 200.0;
+
+fn person_level(discord: &DiscordState, id: &str) -> Option<Level> {
+    let person = discord.people.iter().find(|person| person.id == id)?;
+    Some(Level { volume: (person.volume as f32 / MAX_PERSON).clamp(0.0, 1.0), is_muted: person.mute })
+}
+
+fn mixer(settings: &MixerSettings, state: &State, discord: &DiscordState) -> Widget {
     let channel = |channel: &ChannelSettings| {
-        let level = state.levels.get(&channel.target);
+        let (level, full) = match &channel.target {
+            Target::Person { id } => (person_level(discord, id), MAX_PERSON),
+            target => (state.levels.get(target), 100.0),
+        };
         Channel {
             name: name_of(&channel.name, &channel.target),
             volume: level.map_or(0.0, |level| (level.volume * 1000.0).round() / 1000.0),
+            percent: level.map_or(0, |level| (level.volume * full).round() as u16),
             is_muted: level.is_some_and(|level| level.is_muted),
             is_available: level.is_some(),
         }
@@ -316,23 +332,48 @@ pub async fn control_media(pc: &Pc, settings: MediaSettings) -> ActionResult {
     Ok(String::new())
 }
 
+async fn set_level(core: &Core, target: &Target, change: LevelChange) -> Result<(), String> {
+    let Target::Person { id } = target else { return core.pc().set_level(target, change).await };
+    let settings = match change {
+        LevelChange::Volume(volume) => json!({ "volume": (volume * MAX_PERSON).round() as u32 }),
+        LevelChange::Mute(is_muted) => json!({ "mute": is_muted }),
+    };
+    core.discord().set_person(id, settings).await?;
+    core.pc().look_at_levels();
+    Ok(())
+}
+
 /// A finger moves a slider of a key.
-pub async fn slide(pc: &Pc, key: &Key, index: usize, value: f32) {
+pub async fn slide(core: &Core, key: &Key, index: usize, value: f32) {
     if key.action_id == builtin::MIXER
         && let Some(channel) = read::<MixerSettings>(&key.settings).channels.into_iter().nth(index)
     {
-        pc.slide(channel.target, value).await;
+        let target = channel.target;
+        if !core.pc().ask_slide(&target, value) {
+            return;
+        }
+        let mut applied = None;
+        while let Some(volume) = core.pc().next_slide(&target, applied) {
+            if let Err(error) = set_level(core, &target, LevelChange::Volume(volume)).await {
+                log::warn!("volume not set: {error}");
+            }
+            applied = Some(volume);
+        }
     }
 }
 
 /// A finger presses a button drawn inside a key.
-pub async fn press_button(pc: &Pc, key: &Key, button: KeyButton) -> Result<(), String> {
+pub async fn press_button(core: &Core, key: &Key, button: KeyButton) -> Result<(), String> {
+    let pc = core.pc();
     match (key.action_id.as_str(), button) {
         (builtin::MIXER, KeyButton::Mute { index }) => {
             let settings: MixerSettings = read(&key.settings);
             let Some(channel) = settings.channels.into_iter().nth(index.into()) else { return Ok(()) };
-            let level = pc.read_level(&channel.target).await?;
-            pc.set_level(&channel.target, LevelChange::Mute(!level.is_muted)).await
+            let level = match &channel.target {
+                Target::Person { id } => person_level(&core.discord().state(), id).ok_or("Cette personne n’est pas dans ton salon vocal.")?,
+                target => pc.read_level(target).await?,
+            };
+            set_level(core, &channel.target, LevelChange::Mute(!level.is_muted)).await
         }
         (builtin::PLAYER, KeyButton::Media { command }) => {
             let settings: PlayerSettings = read(&key.settings);

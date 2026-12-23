@@ -48,6 +48,7 @@ impl Machine for FakePc {
             Target::Microphone => levels.microphone.as_mut(),
             Target::Front => levels.front.clone().and_then(|app| levels.apps.get_mut(&app)),
             Target::App { app } => levels.apps.get_mut(&app.to_lowercase()),
+            Target::Person { .. } => None,
         };
         let level = level.ok_or_else(|| anyhow::anyhow!("silence"))?;
         match change {
@@ -93,6 +94,17 @@ impl Machine for FakePc {
             MediaCommand::Next | MediaCommand::Previous => inside.track = 1 - inside.track,
         }
         Ok(())
+    }
+
+    /// The file named by `DECKLET_FAKE_PROGRAMS`: the program in front, then the open ones.
+    fn programs(&self, _: bool) -> Option<(String, Vec<String>)> {
+        let text = std::fs::read_to_string(std::env::var_os("DECKLET_FAKE_PROGRAMS")?).ok()?;
+        let mut lines = text.lines().map(str::to_owned);
+        Some((lines.next()?, lines.collect()))
+    }
+
+    fn chime(&self) {
+        log::info!("chime");
     }
 
     fn sensors(&self) -> Sensors {

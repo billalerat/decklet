@@ -135,9 +135,45 @@ pub struct Key {
     /// Current state of a plugin action that has several (on / off).
     #[serde(default)]
     pub state: usize,
+    /// Done by a second press right after the first, and by a press that lasts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub double: Option<KeyAction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub long: Option<KeyAction>,
+    /// Shown on every page where its place is free.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     /// Files a plugin attached to the key (`setResources`).
     #[serde(default, skip_serializing_if = "ActionSettings::is_empty")]
     pub resources: ActionSettings,
+}
+
+/// An action without a key of its own: another gesture, or a step of several.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyAction {
+    pub action_id: String,
+    #[serde(default)]
+    pub settings: ActionSettings,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Gesture {
+    Double,
+    Long,
+}
+
+/// A program that brings up a profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppRule {
+    /// File name, such as "RainbowSix.exe".
+    pub app: String,
+    pub name: String,
+    /// True as long as it is open, false only while it is in front.
+    #[serde(default)]
+    pub while_open: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -151,6 +187,9 @@ pub struct Page {
     /// Shown on the deck in place of the number of the page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<Icon>,
+    /// For a folder: closes by itself this many seconds after a press.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_back: Option<u8>,
     pub keys: BTreeMap<Position, Key>,
 }
 
@@ -174,7 +213,7 @@ impl Key {
 
 impl Page {
     pub fn new(name: String, parent_id: Option<Uuid>) -> Self {
-        Self { id: Uuid::new_v4(), name, parent_id, icon: None, keys: BTreeMap::new() }
+        Self { id: Uuid::new_v4(), name, parent_id, icon: None, auto_back: None, keys: BTreeMap::new() }
     }
 }
 
@@ -184,10 +223,32 @@ pub struct Profile {
     pub id: Uuid,
     pub name: String,
     pub grid: Grid,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub apps: Vec<AppRule>,
     pub pages: Vec<Page>,
 }
 
 impl Profile {
+    /// Where the key shown at a position really is: on this page, or pinned on another one.
+    pub fn locate(&self, page_id: Uuid, position: Position) -> Option<Uuid> {
+        self.visible_keys(page_id).into_iter().find(|(_, at, _)| *at == position).map(|(home, ..)| home)
+    }
+
+    /// The keys a page shows, with the page they belong to. Its own come first, then the pinned ones
+    /// of the other pages, in order, as long as their place is free. `layout` in `model.ts` does the same.
+    pub fn visible_keys(&self, page_id: Uuid) -> Vec<(Uuid, Position, &Key)> {
+        let Some(page) = self.page(page_id) else { return Vec::new() };
+        let mut shown: Vec<_> = page.keys.iter().map(|(position, key)| (page_id, *position, key)).collect();
+        for other in self.pages.iter().filter(|other| other.id != page_id) {
+            for (position, key) in other.keys.iter().filter(|(_, key)| key.pinned) {
+                if !shown.iter().any(|(_, at, shown)| key.overlaps(*position, shown, *at)) {
+                    shown.push((other.id, *position, key));
+                }
+            }
+        }
+        shown
+    }
+
     pub fn page(&self, id: Uuid) -> Option<&Page> {
         self.pages.iter().find(|page| page.id == id)
     }
@@ -218,6 +279,9 @@ pub struct Settings {
     /// Closing the editor leaves Decklet next to the clock.
     #[serde(default = "yes")]
     pub keep_running: bool,
+    /// Shows the profile of the program being used.
+    #[serde(default = "yes")]
+    pub auto_profile: bool,
 }
 
 fn yes() -> bool {
@@ -260,6 +324,12 @@ pub enum Command {
     ProfileDelete { profile_id: Uuid },
     #[serde(rename = "profile.activate")]
     ProfileActivate { profile_id: Uuid },
+    #[serde(rename = "profile.setApps")]
+    ProfileSetApps { apps: Vec<AppRule> },
+    #[serde(rename = "history.undo")]
+    Undo,
+    #[serde(rename = "history.redo")]
+    Redo,
     #[serde(rename = "grid.resize")]
     /// Only what changes: two quick choices must not undo each other.
     GridResize { columns: Option<u8>, rows: Option<u8> },
@@ -270,6 +340,8 @@ pub enum Command {
     #[serde(rename = "page.setIcon")]
     /// None shows the number of the page again.
     PageSetIcon { page_id: Uuid, icon: Option<Icon> },
+    #[serde(rename = "page.setAutoBack")]
+    PageSetAutoBack { page_id: Uuid, seconds: Option<u8> },
     #[serde(rename = "page.delete")]
     PageDelete { page_id: Uuid },
     #[serde(rename = "page.activate")]
@@ -284,6 +356,15 @@ pub enum Command {
     KeyUpdate { page_id: Uuid, position: Position, patch: KeyPatch },
     #[serde(rename = "key.delete")]
     KeyDelete { page_id: Uuid, position: Position },
+    #[serde(rename = "key.setGesture")]
+    /// None removes the action of this gesture.
+    KeySetGesture { page_id: Uuid, position: Position, gesture: Gesture, action: Option<KeyAction> },
+    #[serde(rename = "key.pin")]
+    KeyPin { page_id: Uuid, position: Position, pinned: bool },
+    #[serde(rename = "key.copy")]
+    KeyCopy { page_id: Uuid, position: Position },
+    #[serde(rename = "key.paste")]
+    KeyPaste { page_id: Uuid, position: Position },
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -357,6 +438,11 @@ pub struct DeckState {
     pub profiles: Vec<ProfileSummary>,
     pub profile: Profile,
     pub active_page_id: Uuid,
+    /// Changes with each undo or redo: the forms must forget what they had.
+    pub revision: u32,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub can_paste: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -426,16 +512,30 @@ pub enum Widget {
     Mixer { channels: Vec<Channel> },
     /// `cover` is a data URL.
     Player { title: String, artist: String, cover: Option<Arc<str>>, is_playing: bool, is_available: bool },
+    /// `progress` goes from 1 to 0.
+    Timer { text: String, progress: f32, phase: TimerPhase },
     /// Bars, or one number with its last values.
     Monitor { gauges: Vec<Gauge>, history: Vec<u8> },
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TimerPhase {
+    #[default]
+    Idle,
+    Running,
+    Paused,
+    Ringing,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Channel {
     pub name: String,
-    /// From 0 to 1.
+    /// Place of the slider, from 0 to 1.
     pub volume: f32,
+    /// What to write: Discord amplifies people up to 200 %.
+    pub percent: u16,
     pub is_muted: bool,
     /// False while the program is closed.
     pub is_available: bool,

@@ -1,7 +1,7 @@
 import { Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ActionSettings } from '@shared/model';
-import type { Named, SoundChoices } from '@shared/protocol';
+import type { DiscordState, Named, SoundChoices } from '@shared/protocol';
 import { api, errorMessage } from './api';
 import { Choice, Field } from './form';
 
@@ -11,6 +11,7 @@ interface FormProps {
   settings: ActionSettings;
   /** Changes some settings, and keeps the others. */
   set: (changes: ActionSettings) => void;
+  discord: DiscordState | null;
   onError: (message: string) => void;
 }
 
@@ -18,6 +19,8 @@ interface FormProps {
 interface Target {
   target: string;
   app?: string;
+  /** Of a person on Discord. */
+  id?: string;
   name?: string;
 }
 
@@ -41,6 +44,8 @@ export function SoundSettings({ actionId, ...props }: FormProps & { actionId: st
     case 'decklet.media.player':
     case 'decklet.media.control':
       return <MusicForm {...props} hasCommand={actionId === 'decklet.media.control'} />;
+    case 'decklet.time.timer':
+      return <TimerForm {...props} />;
     case 'decklet.system.monitor':
       return <MonitorForm {...props} />;
     default:
@@ -53,7 +58,7 @@ const text = (settings: ActionSettings, name: string, fallback = '') => {
   return typeof value === 'string' ? value : fallback;
 };
 
-function MixerForm({ settings, set, onError }: FormProps) {
+function MixerForm({ settings, set, discord, onError }: FormProps) {
   const choices = useSoundChoices(onError);
   const channels = (Array.isArray(settings['channels']) ? settings['channels'] : []) as Target[];
   const change = (next: Target[]) => set({ channels: next });
@@ -67,6 +72,7 @@ function MixerForm({ settings, set, onError }: FormProps) {
               label={`Curseur ${index + 1}`}
               value={channel}
               apps={choices?.apps}
+              people={discord?.people ?? []}
               onChange={(target) => change(channels.with(index, target))}
             />
             <button
@@ -112,7 +118,9 @@ function VolumeForm({ settings, set, onError }: FormProps) {
   return (
     <>
       <Field label="Son à régler">
-        <TargetSelect label="Son à régler" value={settings as unknown as Target} apps={choices?.apps} onChange={(target) => set({ app: '', name: '', ...target })} />
+        <span className="flex">
+          <TargetSelect label="Son à régler" value={settings as unknown as Target} apps={choices?.apps} onChange={(target) => set({ app: '', name: '', ...target })} />
+        </span>
       </Field>
       <Choice
         label="Effet"
@@ -200,6 +208,46 @@ function MusicForm({ settings, set, onError, hasCommand }: FormProps & { hasComm
   );
 }
 
+function TimerForm({ settings, set }: FormProps) {
+  const total = typeof settings['seconds'] === 'number' ? settings['seconds'] : 300;
+  const kind = text(settings, 'kind', 'timer');
+  const parts: [string, number, number][] = [['Heures', 3600, 23], ['Minutes', 60, 59], ['Secondes', 1, 59]];
+  return (
+    <>
+      <Choice label="Type" value={kind} options={[['timer', 'Minuteur'], ['stopwatch', 'Chronomètre']]} onChange={(value) => set({ kind: value })} />
+      {kind === 'timer' && (
+        <>
+          <div className="grid grid-cols-3 gap-2">
+            {parts.map(([name, unit, max]) => {
+              const value = Math.floor(total / unit) % (max + 1);
+              return (
+                <Field key={name} label={name}>
+                  <input
+                    type="number"
+                    min={0}
+                    max={max}
+                    className="control min-w-0"
+                    value={value}
+                    onChange={(event) => {
+                      const next = Math.min(max, Math.max(0, event.target.valueAsNumber || 0));
+                      set({ seconds: Math.max(1, total + (next - value) * unit) });
+                    }}
+                  />
+                </Field>
+              );
+            })}
+          </div>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" className="size-4 accent-accent" checked={settings['sound'] !== false} onChange={(event) => set({ sound: event.target.checked })} />
+            Sonner à la fin
+          </label>
+        </>
+      )}
+      <p className="text-xs leading-relaxed text-muted">Un appui lance ou met en pause. Un appui long remet à zéro.</p>
+    </>
+  );
+}
+
 const SENSORS: [string, string][] = [
   ['all', 'Tout'],
   ['cpu', 'Processeur'],
@@ -225,12 +273,15 @@ interface TargetSelectProps {
   label: string;
   value: Target;
   apps: Named[] | undefined;
+  /** Those in the voice channel. Absent when Discord people make no sense here. */
+  people?: Named[];
   onChange: (target: Target) => void;
 }
 
-function TargetSelect({ label, value: { target, app = '', name = '' }, apps = [], onChange }: TargetSelectProps) {
+function TargetSelect({ label, value: { target, app = '', id: personId = '', name = '' }, apps = [], people, onChange }: TargetSelectProps) {
+  const isAway = target === 'person' && !people?.some(({ id }) => id === personId);
   const isMissing = target === 'app' && !apps.some(({ id }) => id.toLowerCase() === app.toLowerCase());
-  const current = target === 'app' ? `app:${apps.find(({ id }) => id.toLowerCase() === app.toLowerCase())?.id ?? app}` : target;
+  const current = target === 'app' ? `app:${apps.find(({ id }) => id.toLowerCase() === app.toLowerCase())?.id ?? app}` : target === 'person' ? `person:${personId}` : target;
   return (
     <select
       aria-label={label}
@@ -238,6 +289,10 @@ function TargetSelect({ label, value: { target, app = '', name = '' }, apps = []
       value={current}
       onChange={(event) => {
         const value = event.target.value;
+        if (value.startsWith('person:')) {
+          const id = value.slice(7);
+          return onChange({ target: 'person', id, name: people?.find((person) => person.id === id)?.name ?? name });
+        }
         if (!value.startsWith('app:')) return onChange({ target: value });
         const id = value.slice(4);
         onChange({ target: 'app', app: id, name: apps.find((other) => other.id === id)?.name ?? name });
@@ -250,12 +305,19 @@ function TargetSelect({ label, value: { target, app = '', name = '' }, apps = []
         {isMissing && <option value={`app:${app}`}>{name || app} (fermée)</option>}
         {apps.map(({ id, name: appName }) => <option key={id} value={`app:${id}`}>{appName}</option>)}
       </optgroup>
+      {people && (
+        <optgroup label="Personnes dans ton salon Discord">
+          {isAway && <option value={`person:${personId}`}>{name || 'Personne'} (absente)</option>}
+          {people.map(({ id, name: personName }) => <option key={id} value={`person:${id}`}>{personName}</option>)}
+          {people.length === 0 && !isAway && <option disabled>Rejoins un salon vocal pour voir tes amis</option>}
+        </optgroup>
+      )}
     </select>
   );
 }
 
 const defaultName = ({ target, app = '' }: Target) =>
-  ({ master: 'PC', microphone: 'Micro', front: 'Jeu' })[target] ?? app.replace(/\.exe$/i, '');
+  ({ master: 'PC', microphone: 'Micro', front: 'Jeu', person: 'Discord' })[target] ?? app.replace(/\.exe$/i, '');
 
 /** Windows only gives an identifier, such as "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App". */
 function playerName(id: string): string {

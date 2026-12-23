@@ -23,6 +23,8 @@ pub struct Preferences {
     deck_screen: Option<ScreenChoice>,
     is_deck_open: bool,
     keep_running: bool,
+    /// Shows the profile of the program being used.
+    auto_profile: bool,
     /// None when this copy of Decklet has its own data folder, and must not start with Windows.
     starts_with_windows: Option<bool>,
 }
@@ -33,6 +35,7 @@ pub enum PreferenceChange {
     /// Id of a screen.
     DeckScreen(Option<String>),
     KeepRunning(bool),
+    AutoProfile(bool),
     StartsWithWindows(bool),
 }
 
@@ -58,6 +61,7 @@ pub async fn change_preference(
             deck_window::set_screen(&app, choice).await.map_err(|error| format!("{error:#}"))?;
         }
         PreferenceChange::KeepRunning(value) => core.edit_settings(|settings| settings.keep_running = value),
+        PreferenceChange::AutoProfile(value) => core.edit_settings(|settings| settings.auto_profile = value),
         PreferenceChange::StartsWithWindows(value) => startup(value)?,
     }
     Ok(describe(&core))
@@ -86,6 +90,7 @@ fn describe(core: &Core) -> Preferences {
         deck_screen: deck.screen,
         is_deck_open: deck.is_open,
         keep_running: core.keeps_running(),
+        auto_profile: core.has_auto_profile(),
         starts_with_windows: starts_with_windows(),
     }
 }

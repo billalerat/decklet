@@ -1,18 +1,23 @@
 mod actions;
+mod auto_profile;
 mod core;
 mod deck_window;
 mod discord;
+mod elgato;
+mod imports;
 mod library;
 mod model;
 mod pc;
 mod pictures;
 mod plugins;
 mod preferences;
+mod press;
 mod screens;
 mod server;
 #[cfg(windows)]
 mod startup;
 mod store;
+mod timers;
 #[cfg(windows)]
 mod touch;
 #[cfg(windows)]
@@ -429,6 +434,8 @@ fn setup(app: &mut tauri::App) -> Result<()> {
     tauri::async_runtime::block_on(async {
         discord::start(&core);
         pc::start(&core);
+        timers::start(&core);
+        tokio::spawn(auto_profile::watch(Arc::clone(&core)));
     });
 
     let folders = plugin_folders(app, &home);
@@ -524,6 +531,10 @@ pub fn run() {
             library::commands::remove_icon_folder,
             library::commands::get_program_icon,
             pc::commands::get_sound_choices,
+            imports::get_elgato_profiles,
+            imports::import_elgato_profile,
+            imports::import_file,
+            imports::get_applications,
         ])
         .on_window_event(|window, event| {
             let app = window.app_handle();

@@ -118,6 +118,36 @@ pub fn front_program() -> Option<String> {
     program_name(process)
 }
 
+/// File name of the program in front, and of all those that have a window. None while Decklet is in front.
+pub fn programs(with_open: bool) -> Option<(String, Vec<String>)> {
+    let mut process = 0;
+    // SAFETY: a plain query, that writes the process here.
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut process) };
+    if process == 0 || process == std::process::id() {
+        return None;
+    }
+    let mut open: Vec<u32> = if with_open { all().into_iter().map(|window| window.process).collect() } else { Vec::new() };
+    open.sort_unstable();
+    open.dedup();
+    Some((program_name(process)?, open.into_iter().filter_map(program_name).collect()))
+}
+
+/// Applications with a window the user can see: file name, and the name they give themselves.
+pub fn applications() -> Vec<(String, String)> {
+    let own = std::process::id();
+    let mut found: Vec<(String, String)> = Vec::new();
+    for window in all().into_iter().filter(|window| window.process != own && is_application(window.handle)) {
+        if let Some(app) = program_name(window.process)
+            && !found.iter().any(|(other, _)| *other == app)
+        {
+            let name = program_title(window.process).unwrap_or(window.title);
+            found.push((app, name));
+        }
+    }
+    found.sort_by_key(|(_, name)| name.to_lowercase());
+    found
+}
+
 /// Name a program gives itself, such as "Google Chrome" for "chrome.exe".
 pub fn program_title(process: u32) -> Option<String> {
     let path: Vec<u16> = program_path(process)?.encode_utf16().chain([0]).collect();

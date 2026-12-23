@@ -26,7 +26,7 @@ const SPECIAL_KEYS = [
   'PrintScreen', 'F13', 'F14', 'F15', 'F16', 'F17', 'F18', 'F19', 'F20',
 ];
 
-function describe(shortcut: Shortcut): string {
+export function describe(shortcut: Shortcut): string {
   const key = NAMES[shortcut.code] ?? (shortcut.key.length === 1 ? shortcut.key.toUpperCase() : shortcut.key);
   return [shortcut.ctrl && 'Ctrl', shortcut.alt && 'Alt', shortcut.shift && 'Maj', shortcut.meta && 'Win', key]
     .filter(Boolean)

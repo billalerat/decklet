@@ -47,6 +47,8 @@ pub enum Target {
     Front,
     /// File name of a program, such as "Discord.exe".
     App { app: String },
+    /// Someone in the same voice channel on Discord, by id. Not for `Machine`: Discord decides.
+    Person { id: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -76,6 +78,7 @@ impl Levels {
             Target::Microphone => self.microphone,
             Target::Front => self.apps.get(self.front.as_ref()?).copied(),
             Target::App { app } => self.apps.get(&app.to_lowercase()).copied(),
+            Target::Person { .. } => None,
         }
     }
 }
@@ -141,6 +144,11 @@ trait Machine: Send + Sync {
     fn cover(&self, app: &str) -> Result<Option<Vec<u8>>>;
     fn command(&self, app: &str, command: MediaCommand) -> Result<()>;
     fn sensors(&self) -> Sensors;
+    /// File name of the program in front, and of those that have a window when `with_open` is true.
+    /// None while Decklet itself is in front.
+    fn programs(&self, with_open: bool) -> Option<(String, Vec<String>)>;
+    /// Three notes, for a timer that is over.
+    fn chime(&self);
 }
 
 pub struct Pc {
@@ -192,6 +200,7 @@ impl Pc {
             Target::Microphone => "Aucun micro.".into(),
             Target::Front => "L’application au premier plan ne joue pas de son.".into(),
             Target::App { app } => format!("{app} ne joue pas de son en ce moment."),
+            Target::Person { .. } => "Cette personne n’est pas dans ton salon vocal.".into(),
         })
     }
 
@@ -202,32 +211,25 @@ impl Pc {
         Ok(())
     }
 
-    /// Follows a finger: the positions that come too fast are skipped.
-    pub async fn slide(&self, target: Target, volume: f32) {
-        let is_first = {
-            let mut slides = self.slides.lock().unwrap_or_else(PoisonError::into_inner);
-            slides.insert(target.clone(), volume.clamp(0.0, 1.0)).is_none()
-        };
-        if !is_first {
-            return; // the call that is running will see it
+    /// Notes where a finger wants a slider. False when this slider is already being moved: the task
+    /// that moves it will see the new position, and skip those that came too fast.
+    pub fn ask_slide(&self, target: &Target, volume: f32) -> bool {
+        self.lock_slides().insert(target.clone(), volume.clamp(0.0, 1.0)).is_none()
+    }
+
+    /// The next position to apply. None when the last one was applied: the slider is at rest.
+    pub fn next_slide(&self, target: &Target, applied: Option<f32>) -> Option<f32> {
+        let mut slides = self.lock_slides();
+        let wanted = slides.get(target).copied();
+        if wanted == applied {
+            slides.remove(target);
+            return None;
         }
-        let mut applied = None;
-        loop {
-            let wanted = {
-                let mut slides = self.slides.lock().unwrap_or_else(PoisonError::into_inner);
-                let wanted = slides.get(&target).copied();
-                if wanted == applied {
-                    slides.remove(&target);
-                    break;
-                }
-                wanted
-            };
-            let Some(volume) = wanted else { break };
-            if let Err(error) = self.set_level(&target, LevelChange::Volume(volume)).await {
-                log::warn!("volume not set: {error}");
-            }
-            applied = wanted;
-        }
+        wanted
+    }
+
+    fn lock_slides(&self) -> MutexGuard<'_, HashMap<Target, f32>> {
+        self.slides.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub async fn devices(&self, side: Side) -> Result<Vec<Choice>, String> {
@@ -247,6 +249,19 @@ impl Pc {
         self.run(move |machine| machine.use_device(&id)).await?;
         self.look[LEVELS].notify_one();
         Ok(())
+    }
+
+    pub async fn programs(&self, with_open: bool) -> Option<(String, Vec<String>)> {
+        self.run(move |machine| Ok(machine.programs(with_open))).await.ok().flatten()
+    }
+
+    pub fn chime(&self) {
+        self.machine.chime();
+    }
+
+    /// Volumes changed elsewhere, by Discord.
+    pub fn look_at_levels(&self) {
+        self.look[LEVELS].notify_one();
     }
 
     pub async fn sound_apps(&self) -> Result<Vec<Choice>, String> {
@@ -329,6 +344,14 @@ impl Machine for WindowsPc {
     fn sensors(&self) -> Sensors {
         self.sensors.read()
     }
+
+    fn programs(&self, with_open: bool) -> Option<(String, Vec<String>)> {
+        crate::windows_list::programs(with_open)
+    }
+
+    fn chime(&self) {
+        audio::chime();
+    }
 }
 
 #[cfg(not(windows))]
@@ -363,6 +386,10 @@ impl Machine for NoPc {
     fn sensors(&self) -> Sensors {
         Sensors::default()
     }
+    fn programs(&self, _: bool) -> Option<(String, Vec<String>)> {
+        None
+    }
+    fn chime(&self) {}
 }
 
 /// Watches the PC, but only what the keys of the current profile show.
@@ -414,8 +441,8 @@ async fn watch(core: Arc<Core>, what: usize, every: Duration) {
                 }
                 Err(_) => {}
             }
-            let state = pc.state();
-            core.show(core.keys(is_shown).iter().map(|key| keys::display(key, &state)).collect());
+            let (state, discord) = (pc.state(), core.discord().state());
+            core.show(core.keys(is_shown).iter().map(|key| keys::display(key, &state, &discord)).collect());
             tokio::time::sleep(SHORTEST_PAUSE).await;
             let _ = tokio::time::timeout(every, pc.look[what].notified()).await;
         } else {

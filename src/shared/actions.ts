@@ -35,6 +35,8 @@ export const BUILTIN_ACTIONS: readonly ActionDefinition[] = [
   { id: 'decklet.audio.device', name: 'Sortie audio', category: SOUND, label: 'Sortie audio', symbol: 'speaker', background: GRAPHITE },
   { id: 'decklet.media.player', name: 'Musique en cours', category: SOUND, label: 'Musique', symbol: 'music', background: GRAPHITE },
   { id: 'decklet.media.control', name: 'Commande de musique', category: SOUND, label: 'Lecture', symbol: 'play', background: GRAPHITE },
+  { id: 'decklet.flow.multi', name: 'Multi-action', category: SYSTEM, label: 'Multi', symbol: 'list-ordered', background: BONE },
+  { id: 'decklet.time.timer', name: 'Minuteur', category: SYSTEM, label: 'Minuteur', symbol: 'timer', background: BONE },
   { id: 'decklet.nav.page', name: 'Changer de page', category: NAVIGATION, label: 'Page', symbol: 'file-stack', background: BONE },
   { id: 'decklet.nav.folder', name: 'Ouvrir un dossier', category: NAVIGATION, label: 'Dossier', symbol: 'folder', background: BONE },
   { id: 'decklet.nav.back', name: 'Retour', category: NAVIGATION, label: 'Retour', symbol: 'corner-up-left', background: BONE },
@@ -78,6 +80,10 @@ export function listActions(pluginActions: readonly PluginAction[]): ListedActio
   const listed = pluginActions.filter((action) => action.isListed);
   return [...BUILTIN_ACTIONS, ...listed.map((action) => ({ ...action, background: GRAPHITE }))];
 }
+
+/** Mirrors `can_be_a_step` in `builtin.rs`: the others need a key of their own. */
+const NEED_A_KEY = new Set(['decklet.nav.folder', MIXER_ACTION, 'decklet.flow.multi', 'decklet.time.timer', 'decklet.system.monitor']);
+export const STEP_ACTIONS = BUILTIN_ACTIONS.filter((action) => !NEED_A_KEY.has(action.id));
 
 export const isDiscord = (id: string) => id.startsWith('decklet.discord.');
 

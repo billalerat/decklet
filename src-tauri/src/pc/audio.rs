@@ -70,6 +70,7 @@ pub fn set_level(target: &Target, change: LevelChange) -> Result<()> {
         }
         Target::Front => windows_list::front_program().context("Aucune application au premier plan.")?,
         Target::App { app } => app.clone(),
+        Target::Person { .. } => bail!("Discord règle lui-même ce volume."),
     };
     let mut is_found = false;
     for (_, name, volume) in sessions(&enumerator)? {
@@ -198,6 +199,49 @@ pub fn use_device(id: &str) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Plays three soft notes. Made here: there is no file to lose, nor any licence to respect.
+pub fn chime() {
+    use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
+    static SOUND: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    let sound = SOUND.get_or_init(notes);
+    // SAFETY: a complete WAV file, that stays in memory until the end of the program.
+    unsafe { PlaySoundW(sound.as_ptr().cast(), std::ptr::null_mut(), SND_MEMORY | SND_ASYNC | SND_NODEFAULT) };
+}
+
+/// A WAV file, 16 bits, one channel.
+fn notes() -> Vec<u8> {
+    const RATE: u32 = 44_100;
+    const NOTES: [f32; 3] = [659.3, 830.6, 987.8];
+    const APART: f32 = 0.17;
+    let length = (RATE as f32 * 1.5) as u32;
+    let sample = |index: u32| {
+        let now = index as f32 / RATE as f32;
+        let sum: f32 = NOTES
+            .iter()
+            .enumerate()
+            .filter_map(|(rank, note)| {
+                let age = now - rank as f32 * APART;
+                // Struck like a bell: a quick start, then a slow end.
+                (age >= 0.0).then(|| (age * 200.0).min(1.0) * (-age * 4.5).exp() * (age * note * std::f32::consts::TAU).sin())
+            })
+            .sum();
+        (sum * 0.22 * f32::from(i16::MAX)) as i16
+    };
+    let bytes = length * 2;
+    let mut file = Vec::with_capacity(44 + bytes as usize);
+    file.extend(b"RIFF");
+    file.extend((36 + bytes).to_le_bytes());
+    file.extend(b"WAVEfmt ");
+    file.extend(16_u32.to_le_bytes());
+    file.extend([1_u16, 1].map(u16::to_le_bytes).concat());
+    file.extend([RATE, RATE * 2].map(u32::to_le_bytes).concat());
+    file.extend([2_u16, 16].map(u16::to_le_bytes).concat());
+    file.extend(b"data");
+    file.extend(bytes.to_le_bytes());
+    file.extend((0..length).flat_map(|index| sample(index).to_le_bytes()));
+    file
 }
 
 #[cfg(test)]

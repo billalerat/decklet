@@ -364,12 +364,10 @@ impl PluginHost {
         inner.grid = Some(profile.grid);
 
         let mut visible = HashMap::new();
-        if let Some(page) = profile.page(state.active_page_id) {
-            for (position, key) in page.keys.iter().filter(|(position, _)| profile.grid.contains(**position)) {
-                if let Some(plugin) = inner.owner(&key.action_id) {
-                    let key = VisibleKey { plugin, page_id: page.id, position: *position, key: key.clone() };
-                    visible.insert(key.key.id, key);
-                }
+        for (_, position, key) in profile.visible_keys(state.active_page_id) {
+            if let Some(plugin) = inner.owner(&key.action_id).filter(|_| profile.grid.contains(position)) {
+                let key = VisibleKey { plugin, page_id: state.active_page_id, position, key: key.clone() };
+                visible.insert(key.key.id, key);
             }
         }
         let previous = std::mem::replace(&mut inner.visible, visible);

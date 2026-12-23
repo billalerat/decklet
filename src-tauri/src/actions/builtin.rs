@@ -12,6 +12,10 @@ pub const VOLUME: &str = "decklet.audio.volume";
 pub const AUDIO_DEVICE: &str = "decklet.audio.device";
 pub const PLAYER: &str = "decklet.media.player";
 pub const MEDIA: &str = "decklet.media.control";
+pub const MULTI: &str = "decklet.flow.multi";
+pub const TIMER: &str = "decklet.time.timer";
+/// Not in the catalogue: what a long press on a timer does.
+pub const TIMER_RESET: &str = "decklet.time.reset";
 pub const PAGE: &str = "decklet.nav.page";
 pub const FOLDER: &str = "decklet.nav.folder";
 pub const BACK: &str = "decklet.nav.back";
@@ -53,6 +57,8 @@ const ACTIONS: &[ActionDefinition] = &[
     ActionDefinition { id: AUDIO_DEVICE, background: GRAPHITE },
     ActionDefinition { id: PLAYER, background: GRAPHITE },
     ActionDefinition { id: MEDIA, background: GRAPHITE },
+    ActionDefinition { id: MULTI, background: BONE },
+    ActionDefinition { id: TIMER, background: BONE },
     ActionDefinition { id: PAGE, background: BONE },
     ActionDefinition { id: FOLDER, background: BONE },
     ActionDefinition { id: BACK, background: BONE },
@@ -68,6 +74,11 @@ const ACTIONS: &[ActionDefinition] = &[
     ActionDefinition { id: DISCORD_CAMERA, background: GRAPHITE },
     ActionDefinition { id: DISCORD_SOUND, background: GRAPHITE },
 ];
+
+/// False for the actions that need a key of their own, and for those of plugins.
+pub fn can_be_a_step(id: &str) -> bool {
+    find(id).is_some() && ![FOLDER, MIXER, MULTI, TIMER, MONITOR].contains(&id)
+}
 
 /// How large a new key is, when there is room.
 pub fn preferred_size(id: &str) -> Size {

@@ -3,7 +3,7 @@
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
     time::Duration,
 };
 
@@ -15,11 +15,13 @@ use crate::{
     discord::{Discord, Endpoints},
     actions::{self, ActionResult, builtin},
     model::{
-        ActionSettings, Command, DeckInput, DeckSettings, DeckState, Display, Event, Key, Outcome, PluginAction, PluginInfo,
-        Position, Presentation, ServerSettings, Settings,
+        ActionSettings, AppRule, Command, DeckInput, DeckSettings, DeckState, Display, Event, Key, Outcome, PluginAction, PluginInfo,
+        Position, Presentation, Profile, ServerSettings, Settings,
     },
     pc::{self, Pc},
-    store::{ConfigFiles, DeckStore},
+    press::Presses,
+    store::{Clip, ConfigFiles, DeckStore},
+    timers::Timers,
 };
 
 const SAVE_DELAY: Duration = Duration::from_millis(250);
@@ -28,12 +30,17 @@ const EVENT_BUFFER: usize = 1024;
 const TEST_PRESS: Duration = Duration::from_millis(80);
 
 pub struct Core {
+    /// For the tasks that outlive a call.
+    own: Weak<Self>,
     store: Mutex<DeckStore>,
     events: broadcast::Sender<Event>,
     changed: Notify,
     http: reqwest::Client,
     discord: Discord,
     pc: Pc,
+    timers: Timers,
+    presses: Presses,
+    sequence: tokio::sync::Mutex<()>,
     plugins: Mutex<PluginView>,
 }
 
@@ -53,13 +60,18 @@ impl Core {
 
     pub fn open_with(config_folder: PathBuf, discord: Endpoints) -> Result<Arc<Self>> {
         let http = reqwest::Client::builder().user_agent("Decklet").build()?;
-        Ok(Arc::new(Self {
+        let store = DeckStore::load(ConfigFiles::open(config_folder.clone())?)?;
+        Ok(Arc::new_cyclic(|own| Self {
+            own: Weak::clone(own),
             discord: Discord::new(config_folder.join("discord.json"), http.clone(), discord),
-            store: Mutex::new(DeckStore::load(ConfigFiles::open(config_folder)?)?),
+            store: Mutex::new(store),
             events: broadcast::channel(EVENT_BUFFER).0,
             changed: Notify::new(),
             http,
             pc: Pc::new(),
+            timers: Timers::default(),
+            presses: Presses::default(),
+            sequence: tokio::sync::Mutex::default(),
             plugins: Mutex::default(),
         }))
     }
@@ -78,6 +90,54 @@ impl Core {
 
     pub fn pc(&self) -> &Pc {
         &self.pc
+    }
+
+    pub fn timers(&self) -> &Timers {
+        &self.timers
+    }
+
+    pub(crate) fn presses(&self) -> &Presses {
+        &self.presses
+    }
+
+    /// Held by the action that types several keys in a row.
+    pub async fn sequence(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.sequence.lock().await
+    }
+
+    pub fn app_rules(&self) -> Vec<(Uuid, Vec<AppRule>)> {
+        let store = self.store();
+        if store.has_auto_profile() { store.app_rules() } else { Vec::new() }
+    }
+
+    pub fn has_auto_profile(&self) -> bool {
+        self.store().has_auto_profile()
+    }
+
+    pub fn active_profile_id(&self) -> Uuid {
+        self.store().active_profile().id
+    }
+
+    pub fn find_key(&self, page_id: Uuid, position: Position) -> Option<Key> {
+        self.store().find_key(page_id, position).cloned()
+    }
+
+    pub fn import_profile(&self, profile: Profile) {
+        self.change(|store| store.import_profile(profile));
+    }
+
+    pub fn import_key(&self, clip: Clip, page_id: Uuid, position: Position) -> Result<(), String> {
+        self.change(|store| store.import_key(clip, page_id, position))
+    }
+
+    fn change<T>(&self, change: impl FnOnce(&mut DeckStore) -> T) -> T {
+        let mut store = self.store();
+        let result = change(&mut store);
+        // Sent under the lock, so that views receive the states in order.
+        self.emit(Event::State { state: store.state() });
+        drop(store);
+        self.changed.notify_one();
+        result
     }
 
     pub fn publish_discord(&self) {
@@ -132,18 +192,9 @@ impl Core {
     pub fn handle_input(self: &Arc<Self>, input: DeckInput) {
         match input {
             DeckInput::KeyDown { page_id, position } => {
-                let Some(key) = self.store().find_key(page_id, position).cloned() else { return };
-                self.emit(Event::KeyDown { page_id, position });
-                if self.is_plugin_action(&key.action_id) {
-                    return; // the plugin host listens to the same events
-                }
-                let core = Arc::clone(self);
-                tokio::spawn(async move {
-                    // Already reported to the user by `run_key`.
-                    let _ = core.run_key(page_id, position).await;
-                });
+                self.key_down(page_id, position);
             }
-            DeckInput::KeyUp { page_id, position } => self.emit(Event::KeyUp { page_id, position }),
+            DeckInput::KeyUp { page_id, position } => self.key_up(page_id, position),
             DeckInput::ShowPage { page_id } => {
                 if let Err(error) = self.dispatch(Command::PageActivate { page_id }) {
                     log::warn!("page not shown: {error}");
@@ -157,13 +208,13 @@ impl Core {
             DeckInput::Slide { page_id, position, index, value } => {
                 let Some(key) = self.store().find_key(page_id, position).cloned() else { return };
                 let core = Arc::clone(self);
-                tokio::spawn(async move { pc::keys::slide(core.pc(), &key, index.into(), value).await });
+                tokio::spawn(async move { pc::keys::slide(&core, &key, index.into(), value).await });
             }
             DeckInput::Button { page_id, position, button } => {
                 let Some(key) = self.store().find_key(page_id, position).cloned() else { return };
                 let core = Arc::clone(self);
                 tokio::spawn(async move {
-                    if let Err(message) = pc::keys::press_button(core.pc(), &key, button).await {
+                    if let Err(message) = pc::keys::press_button(&core, &key, button).await {
                         core.show_outcome(key.id, Outcome::Alert, message);
                     }
                 });
@@ -173,14 +224,35 @@ impl Core {
 
     /// Runs the action of a key, and shows the outcome on it.
     pub async fn run_key(&self, page_id: Uuid, position: Position) -> ActionResult {
-        let key = self.store().find_key(page_id, position).cloned().ok_or("Cette case est vide.")?;
-        let result = actions::execute(self, &key).await;
+        let key = self.find_key(page_id, position).ok_or("Cette case est vide.")?;
+        let result = self.run(&key).await;
+        if result.is_ok() && ![builtin::FOLDER, builtin::BACK, builtin::PAGE].contains(&key.action_id.as_str()) {
+            self.leave_folder_later(page_id);
+        }
+        result
+    }
+
+    /// Runs the action of a key, or another one in its name.
+    pub(crate) async fn run(&self, key: &Key) -> ActionResult {
+        let result = actions::execute(self, key).await;
         let (outcome, message) = match &result {
             Ok(message) => (Outcome::Ok, message.clone()),
             Err(message) => (Outcome::Alert, message.clone()),
         };
         self.emit(Event::Feedback { key_id: key.id, outcome, message });
         result
+    }
+
+    /// Closes a folder made for one press at a time, unless the user went elsewhere meanwhile.
+    fn leave_folder_later(&self, page_id: Uuid) {
+        let folder = self.store().active_profile().page(page_id).and_then(|page| page.auto_back.zip(page.parent_id));
+        let (Some((seconds, parent)), Some(core)) = (folder, self.own.upgrade()) else { return };
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(seconds.into())).await;
+            if core.store().active_page_id() == page_id {
+                let _ = core.dispatch(Command::PageActivate { page_id: parent });
+            }
+        });
     }
 
     /// Presses a key from the editor.
@@ -195,7 +267,7 @@ impl Core {
         Ok(String::new())
     }
 
-    fn is_plugin_action(&self, action_id: &str) -> bool {
+    pub(crate) fn is_plugin_action(&self, action_id: &str) -> bool {
         builtin::find(action_id).is_none() && self.plugins().actions.iter().any(|action| action.id == action_id)
     }
 
@@ -318,7 +390,7 @@ impl Core {
         self.store().flush()
     }
 
-    fn emit(&self, event: Event) {
+    pub(crate) fn emit(&self, event: Event) {
         let _ = self.events.send(event); // fails only when nobody listens
     }
 

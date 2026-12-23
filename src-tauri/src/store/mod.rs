@@ -1,4 +1,5 @@
 mod files;
+mod history;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -9,11 +10,13 @@ use anyhow::Result;
 use uuid::Uuid;
 
 pub use files::{ConfigFiles, MAX_IMAGE_BYTES};
+pub use history::Clip;
+use history::History;
 
 use crate::{
     actions::{self, builtin},
     model::{
-        ActionSettings, Command, DeckSettings, DeckState, Grid, Icon, Key, Page, Position, Profile, ProfileSummary, ServerSettings, Settings,
+        ActionSettings, AppRule, Command, DeckSettings, DeckState, Gesture, Grid, Icon, Key, Page, Position, Profile, ProfileSummary, ServerSettings, Settings,
         Size, clean_name,
     },
 };
@@ -36,6 +39,9 @@ pub struct DeckStore {
     /// Settings shared by all the keys of a plugin, read on first use.
     plugin_settings: HashMap<String, ActionSettings>,
     dirty_plugins: HashSet<String>,
+    history: History,
+    /// The key copied last.
+    clip: Option<Clip>,
 }
 
 impl DeckStore {
@@ -50,6 +56,8 @@ impl DeckStore {
             plugin_actions: HashSet::new(),
             plugin_settings: HashMap::new(),
             dirty_plugins: HashSet::new(),
+            history: History::default(),
+            clip: None,
             files,
         };
         for mut profile in store.files.read_profiles()? {
@@ -88,6 +96,10 @@ impl DeckStore {
                 .collect(),
             active_page_id: self.active_page_id(),
             profile,
+            revision: self.history.revision,
+            can_undo: self.can_undo(),
+            can_redo: self.can_redo(),
+            can_paste: self.clip.is_some(),
         }
     }
 
@@ -117,9 +129,15 @@ impl DeckStore {
         self.settings_dirty = true;
     }
 
-    /// Looks a key up in the active profile.
+    /// Looks a key up in the active profile, pinned ones included.
     pub fn find_key(&self, page_id: Uuid, position: Position) -> Option<&Key> {
-        self.active_profile().page(page_id)?.keys.get(&position)
+        let profile = self.active_profile();
+        profile.page(profile.locate(page_id, position)?)?.keys.get(&position)
+    }
+
+    /// The page to change when the user changes what they see at a position.
+    fn home_of(&self, page_id: Uuid, position: Position) -> Uuid {
+        self.active_profile().locate(page_id, position).unwrap_or(page_id)
     }
 
     pub fn set_plugin_actions(&mut self, actions: HashSet<String>) {
@@ -203,7 +221,72 @@ impl DeckStore {
 
     /// Errors are messages for the user. A refused command changes nothing.
     pub fn dispatch(&mut self, command: Command) -> CommandResult {
+        let before = self.prepare(&command);
+        self.apply(command)?;
+        self.keep(before);
+        Ok(())
+    }
+
+    /// Adds a profile made elsewhere, and shows it.
+    pub fn import_profile(&mut self, mut profile: Profile) {
+        let before = self.prepare(&Command::ProfileCreate { name: String::new() });
+        repair(&mut profile);
+        self.insert_profile(profile);
+        self.keep(before);
+    }
+
+    /// Puts a key made elsewhere on a page.
+    pub fn import_key(&mut self, clip: Clip, page_id: Uuid, position: Position) -> CommandResult {
+        let before = self.prepare(&Command::KeyPaste { page_id, position });
+        self.place_clip(clip, page_id, position)?;
+        self.keep(before);
+        Ok(())
+    }
+
+    /// The programs of every profile, in order.
+    pub fn app_rules(&self) -> Vec<(Uuid, Vec<AppRule>)> {
+        let profiles = self.settings.profile_order.iter().filter_map(|id| self.profiles.get(id));
+        profiles.filter(|profile| !profile.apps.is_empty()).map(|profile| (profile.id, profile.apps.clone())).collect()
+    }
+
+    pub fn has_auto_profile(&self) -> bool {
+        self.settings.auto_profile
+    }
+
+    fn apply(&mut self, command: Command) -> CommandResult {
         match command {
+            Command::Undo => self.undo()?,
+            Command::Redo => self.redo()?,
+            Command::KeyCopy { page_id, position } => self.copy_key(page_id, position)?,
+            Command::KeyPaste { page_id, position } => self.paste_key(page_id, position)?,
+            Command::KeySetGesture { page_id, position, gesture, action } => {
+                if action.as_ref().is_some_and(|action| !builtin::can_be_a_step(&action.action_id)) {
+                    return Err("Cette action demande une touche à elle.".into());
+                }
+                let home = self.home_of(page_id, position);
+                let key = self.edit_page(home)?.keys.get_mut(&position).ok_or("Cette case est vide.")?;
+                match gesture {
+                    Gesture::Double => key.double = action,
+                    Gesture::Long => key.long = action,
+                }
+            }
+            Command::KeyPin { page_id, position, pinned } => {
+                let home = self.home_of(page_id, position);
+                self.edit_page(home)?.keys.get_mut(&position).ok_or("Cette case est vide.")?.pinned = pinned;
+            }
+            Command::ProfileSetApps { apps } => {
+                if apps.len() > 40 || apps.iter().any(|rule| rule.app.trim().is_empty() || rule.app.len() > 260) {
+                    return Err("Liste d’applications invalide.".into());
+                }
+                self.edit_profile().apps = apps;
+            }
+            Command::PageSetAutoBack { page_id, seconds } => {
+                let page = self.edit_page(page_id)?;
+                if page.parent_id.is_none() {
+                    return Err("Seul un dossier peut se refermer.".into());
+                }
+                page.auto_back = seconds.map(|seconds| seconds.min(60));
+            }
             Command::ProfileCreate { name } => {
                 let name = clean_name(&name)?;
                 self.add_profile(name);
@@ -254,6 +337,7 @@ impl DeckStore {
             Command::KeyMove { page_id, from, to } => self.move_key(page_id, from, to)?,
             Command::KeyResize { page_id, position, columns, rows } => {
                 let grid = self.active_profile().grid;
+                let page_id = self.home_of(page_id, position);
                 let page = self.active_profile().page(page_id).ok_or("Page introuvable.")?;
                 let mut key = page.keys.get(&position).ok_or("Cette case est vide.")?.clone();
                 key.size = Size { columns, rows };
@@ -267,7 +351,8 @@ impl DeckStore {
             }
             Command::KeyUpdate { page_id, position, patch } => {
                 patch.validate()?;
-                let page = self.edit_page(page_id)?;
+                let home = self.home_of(page_id, position);
+                let page = self.edit_page(home)?;
                 let key = page.keys.get_mut(&position).ok_or("Cette case est vide.")?;
                 // The page behind a folder key belongs to that key: it is not a free setting.
                 if patch.settings.is_some() && key.action_id == builtin::FOLDER {
@@ -287,7 +372,8 @@ impl DeckStore {
                 }
             }
             Command::KeyDelete { page_id, position } => {
-                if let Some(key) = self.edit_page(page_id)?.keys.remove(&position) {
+                let home = self.home_of(page_id, position);
+                if let Some(key) = self.edit_page(home)?.keys.remove(&position) {
                     self.delete_folder_of(&key);
                 }
             }
@@ -297,6 +383,7 @@ impl DeckStore {
 
     fn assign_key(&mut self, page_id: Uuid, position: Position, action_id: String) -> CommandResult {
         self.require_inside_grid(position)?;
+        let page_id = self.home_of(page_id, position);
         let page = self.active_profile().page(page_id).ok_or("Page introuvable.")?;
         if covering(page, position).is_some_and(|at| at != position) {
             return Err("Une touche plus grande occupe cette case.".into());
@@ -315,6 +402,9 @@ impl DeckStore {
             settings: actions::default_settings(&action_id),
             action_id,
             state: 0,
+            double: None,
+            long: None,
+            pinned: false,
             resources: ActionSettings::new(),
         };
         if let Some(previous) = previous {
@@ -325,6 +415,7 @@ impl DeckStore {
             key.title.clone_from(&previous.title);
             key.icon.clone_from(&previous.icon);
             key.size = previous.size;
+            key.pinned = previous.pinned;
             self.delete_folder_of(&previous);
         }
         let profile = self.edit_profile();
@@ -346,6 +437,7 @@ impl DeckStore {
     /// Moves a key, or swaps it with the one it lands on when both have room.
     fn move_key(&mut self, page_id: Uuid, from: Position, to: Position) -> CommandResult {
         self.require_inside_grid(to)?;
+        let page_id = self.home_of(page_id, from);
         let grid = self.active_profile().grid;
         let page = self.active_profile().page(page_id).ok_or("Page introuvable.")?;
         let moved = page.keys.get(&from).ok_or("Cette case est vide.")?;
@@ -418,7 +510,20 @@ impl DeckStore {
             doomed.extend(profile.pages.iter().filter(|page| page.parent_id == Some(parent)).map(|page| page.id));
             index += 1;
         }
+        // A pinned key belongs to all the pages: it moves to another one instead of leaving with this one.
+        let pinned: Vec<(Position, Key)> = profile
+            .pages
+            .iter_mut()
+            .filter(|page| doomed.contains(&page.id) && page.parent_id.is_none())
+            .flat_map(|page| page.keys.iter().filter(|(_, key)| key.pinned).map(|(at, key)| (*at, key.clone())).collect::<Vec<_>>())
+            .collect();
         profile.pages.retain(|page| !doomed.contains(&page.id));
+        for (position, key) in pinned.into_iter().filter(|(_, key)| key.action_id != builtin::FOLDER) {
+            let has_room = |page: &&mut Page| page.keys.iter().all(|(at, other)| !key.overlaps(position, other, *at));
+            if let Some(page) = profile.pages.iter_mut().filter(|page| page.parent_id.is_none()).find(has_room) {
+                page.keys.insert(position, key);
+            }
+        }
         if doomed.contains(&shown) {
             self.show_page(fallback);
         }
@@ -430,8 +535,13 @@ impl DeckStore {
             id: Uuid::new_v4(),
             name,
             grid: Grid { columns: 5, rows: 3 },
+            apps: Vec::new(),
             pages: vec![Page::new("Page 1".into(), None)],
         };
+        self.insert_profile(profile);
+    }
+
+    fn insert_profile(&mut self, profile: Profile) {
         self.settings.profile_order.push(profile.id);
         self.settings.active_profile_id = Some(profile.id);
         self.settings_dirty = true;
@@ -521,6 +631,9 @@ fn create_folder(profile: &mut Profile, parent_id: Uuid, key: &mut Key) {
             size: Size::default(),
             settings: actions::default_settings(builtin::BACK),
             state: 0,
+            double: None,
+            long: None,
+            pinned: false,
             resources: ActionSettings::new(),
         },
     );
@@ -616,6 +729,7 @@ fn default_settings() -> Settings {
         deck: DeckSettings::default(),
         icon_folders: Vec::new(),
         keep_running: true,
+        auto_profile: true,
     }
 }
 

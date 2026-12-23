@@ -1,10 +1,11 @@
-import { MonitorSmartphone, Pencil, Plus, Puzzle, Settings, Trash2 } from 'lucide-react';
+import { FileDown, MonitorSmartphone, Pencil, Plus, Puzzle, Redo2, Settings, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import type { DeckState } from '@shared/model';
 import type { Preferences } from '@shared/protocol';
 import { api, errorMessage, type Dispatch } from './api';
 import { ConfirmDialog } from './confirm-dialog';
 import { EditableName } from './editable-name';
+import { ImportDialog } from './import-dialog';
 import { LanDialog } from './lan-dialog';
 import { PluginsDialog } from './plugins-dialog';
 import { SettingsDialog } from './settings-dialog';
@@ -12,13 +13,15 @@ import { SettingsDialog } from './settings-dialog';
 interface Props {
   state: DeckState;
   preferences: Preferences | null;
+  /** Selected cell. */
+  position: string | null;
   dispatch: Dispatch;
   onPreferences: (preferences: Preferences) => void;
   onError: (message: string) => void;
 }
 
-export function TopBar({ state, preferences, dispatch, onPreferences, onError }: Props) {
-  const [mode, setMode] = useState<'idle' | 'creating' | 'renaming' | 'deleting' | 'lan' | 'plugins' | 'settings'>('idle');
+export function TopBar({ state, preferences, position, dispatch, onPreferences, onError }: Props) {
+  const [mode, setMode] = useState<'idle' | 'creating' | 'renaming' | 'deleting' | 'lan' | 'plugins' | 'settings' | 'import'>('idle');
   const { profile, profiles } = state;
   const idle = () => setMode('idle');
   const isDeckOpen = preferences?.isDeckOpen ?? false;
@@ -68,7 +71,18 @@ export function TopBar({ state, preferences, dispatch, onPreferences, onError }:
         <Trash2 size={16} />
       </button>
 
+      <div className="mx-2 h-6 w-px bg-line" />
+      <button className="icon-button" aria-label="Annuler la dernière modification" title="Annuler (Ctrl Z)" disabled={!state.canUndo} onClick={() => dispatch({ type: 'history.undo' })}>
+        <Undo2 size={17} />
+      </button>
+      <button className="icon-button" aria-label="Rétablir" title="Rétablir (Ctrl Y)" disabled={!state.canRedo} onClick={() => dispatch({ type: 'history.redo' })}>
+        <Redo2 size={17} />
+      </button>
+
       <div className="ml-auto flex items-center gap-2">
+        <button className="control flex items-center gap-2" onClick={() => setMode('import')}>
+          <FileDown size={16} /> Importer
+        </button>
         <button className="control flex items-center gap-2" onClick={() => setMode('plugins')}>
           <Puzzle size={16} /> Plugins
         </button>
@@ -84,6 +98,7 @@ export function TopBar({ state, preferences, dispatch, onPreferences, onError }:
       </div>
 
       {mode === 'plugins' && <PluginsDialog onClose={idle} />}
+      {mode === 'import' && <ImportDialog pageId={state.activePageId} position={position} onClose={idle} />}
       {mode === 'settings' && (
         <SettingsDialog
           preferences={preferences}

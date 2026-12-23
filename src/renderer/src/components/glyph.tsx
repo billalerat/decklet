@@ -1,7 +1,7 @@
 import {
-  Activity, AudioLines, CircleHelp, CornerUpLeft, FileStack, Folder, Globe, HeadphoneOff, Headphones, Keyboard, Layers, Mic, MicOff,
+  Activity, AudioLines, CircleHelp, CornerUpLeft, FileStack, Folder, Globe, HeadphoneOff, Headphones, Keyboard, Layers, ListOrdered, Mic, MicOff,
   Music, Pause, Phone, PhoneOff, Play, Puzzle, Radio, RadioTower, Rocket, ScreenShare, SkipBack, SkipForward, SlidersHorizontal,
-  SlidersVertical, Speaker, User, Video, Volume1, Volume2, VolumeX,
+  SlidersVertical, Speaker, Timer, User, Video, Volume1, Volume2, VolumeX,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -17,6 +17,7 @@ const SYMBOLS: Record<string, LucideIcon> = {
   headphones: Headphones,
   keyboard: Keyboard,
   layers: Layers,
+  'list-ordered': ListOrdered,
   mic: Mic,
   'mic-off': MicOff,
   music: Music,
@@ -34,6 +35,7 @@ const SYMBOLS: Record<string, LucideIcon> = {
   'sliders-horizontal': SlidersHorizontal,
   'sliders-vertical': SlidersVertical,
   speaker: Speaker,
+  timer: Timer,
   user: User,
   video: Video,
   'volume-1': Volume1,

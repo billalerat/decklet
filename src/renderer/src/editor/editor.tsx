@@ -4,7 +4,7 @@ import {
 } from '@dnd-kit/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ListedAction } from '@shared/actions';
-import { activePage, folderPage, isInsideGrid, type Command, type DeckState, type Key } from '@shared/model';
+import { activePage, folderPage, isInsideGrid, visibleKeys, type Command, type DeckState, type Key } from '@shared/model';
 import type { DiscordState, Outcome, Preferences } from '@shared/protocol';
 import { KeyFace } from '../components/key-face';
 import { ActionIcon } from '../components/action-icon';
@@ -15,6 +15,7 @@ import { api, editorImageUrl, errorMessage, type Dispatch } from './api';
 import { ConfirmDialog } from './confirm-dialog';
 import { GridView } from './grid-view';
 import { Inspector } from './inspector';
+import { KeyMenu, type KeyCommand } from './key-menu';
 import { PageStrip } from './page-strip';
 import { TopBar } from './top-bar';
 
@@ -40,6 +41,10 @@ export function Editor() {
   const { feedback, show: showFeedback } = useFeedback();
   const { presentation, receive, reset } = usePresentationState();
   const selectedKeyId = useRef<string | undefined>(undefined);
+  const [menu, setMenu] = useState<{ position: string; x: number; y: number } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  /** Always the latest: it reads the state of this very render. */
+  const shortcuts = useRef<(event: KeyboardEvent) => void>(() => undefined);
 
   useEffect(() => {
     const unsubscribe = api.onEvent((event) => {
@@ -95,6 +100,7 @@ export function Editor() {
   useEffect(() => {
     // Back to the page, unless a dialog is open or a key is being dragged.
     const onKeyDown = (event: KeyboardEvent) => {
+      shortcuts.current(event);
       if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]')) setSelected(null);
     };
     window.addEventListener('keydown', onKeyDown);
@@ -115,13 +121,14 @@ export function Editor() {
   const page = activePage(state);
   const { grid, pages } = state.profile;
   const selection = selected && isInsideGrid(selected, grid) ? selected : null;
-  const selectedKey = selection ? page.keys[selection] : undefined;
+  const keys = visibleKeys(page, pages);
+  const selectedKey = selection ? keys[selection] : undefined;
   selectedKeyId.current = selectedKey?.id;
   const screen = preferences?.screens.find(({ id }) => id === preferences.deckScreen?.id) ?? DEFAULT_SCREEN;
 
   const dispatch: Dispatch = (command) => {
     if (command.type === 'key.assign' || command.type === 'key.delete') {
-      const folder = folderPage(pages, page.keys[command.position]);
+      const folder = folderPage(pages, keys[command.position]);
       // One key is only the "back" key every folder starts with.
       if (folder && Object.keys(folder.keys).length > 1) return setRisky(command);
     }
@@ -131,6 +138,30 @@ export function Editor() {
   const assign = (position: string, actionId: string) => {
     dispatch({ type: 'key.assign', pageId: page.id, position, actionId });
     setSelected(position);
+  };
+
+  const onKeyCommand = (command: KeyCommand, position: string) => {
+    const place = { pageId: page.id, position };
+    if (command === 'copy' || command === 'cut') send({ type: 'key.copy', ...place });
+    if (command === 'cut' || command === 'delete') dispatch({ type: 'key.delete', ...place });
+    if (command === 'paste') send({ type: 'key.paste', ...place });
+    if (command === 'pin') send({ type: 'key.pin', ...place, pinned: !keys[position]?.pinned });
+  };
+  shortcuts.current = (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || document.querySelector('dialog[open]')) return;
+    // Text fields have their own.
+    if ((event.target as HTMLElement).closest('input:not([type=checkbox]):not([type=color]), textarea')) return;
+    const key = event.key.toLowerCase();
+    if (key === 'z' || key === 'y') {
+      event.preventDefault();
+      const isRedo = key === 'y' || event.shiftKey;
+      if (isRedo ? state.canRedo : state.canUndo) send({ type: isRedo ? 'history.redo' : 'history.undo' });
+      return;
+    }
+    const command = ({ c: 'copy', x: 'cut', v: 'paste' } as const)[key];
+    if (!command || !selection || (command === 'paste' ? !state.canPaste : !selectedKey)) return;
+    event.preventDefault();
+    onKeyCommand(command, selection);
   };
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
@@ -154,7 +185,7 @@ export function Editor() {
         onDragEnd={onDragEnd}
       >
         <div className="grid h-full grid-cols-[17rem_minmax(0,1fr)_24rem] grid-rows-[auto_minmax(0,1fr)]">
-          <TopBar state={state} preferences={preferences} dispatch={dispatch} onPreferences={setPreferences} onError={setError} />
+          <TopBar state={state} preferences={preferences} position={selection} dispatch={dispatch} onPreferences={setPreferences} onError={setError} />
           <ActionPalette
             canPlace={selection !== null && !selectedKey}
             onPlace={(actionId) => selection && assign(selection, actionId)}
@@ -170,17 +201,19 @@ export function Editor() {
               dispatch={dispatch}
               onSelect={setSelected}
               onDelete={(position) => dispatch({ type: 'key.delete', pageId: page.id, position })}
+              onMenu={(position, x, y) => setMenu({ position, x, y })}
             />
             <PageStrip pages={pages} grid={grid} active={page} dispatch={dispatch} />
           </main>
           <Inspector
-            key={selectedKey?.id ?? 'none'}
+            key={`${selectedKey?.id ?? 'none'}/${state.revision}`}
             state={state}
             discord={discord}
             pageId={page.id}
             position={selection}
             keyData={selectedKey}
             lastResult={lastResult?.keyId === selectedKey?.id ? lastResult : null}
+            isAutomatic={preferences?.autoProfile ?? true}
             dispatch={dispatch}
             onError={setError}
           />
@@ -197,6 +230,17 @@ export function Editor() {
             </div>
           )}
         </DragOverlay>
+
+        {menu && (
+          <KeyMenu
+            x={menu.x}
+            y={menu.y}
+            keyData={keys[menu.position]}
+            state={state}
+            onCommand={(command) => onKeyCommand(command, menu.position)}
+            onClose={closeMenu}
+          />
+        )}
 
         {risky && (
           <ConfirmDialog

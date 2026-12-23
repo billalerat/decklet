@@ -20,6 +20,8 @@ interface Props {
   dispatch: Dispatch;
   onSelect: (position: string | null) => void;
   onDelete: (position: string) => void;
+  /** Right click on a cell. */
+  onMenu: (position: string, x: number, y: number) => void;
 }
 
 const range = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
@@ -27,7 +29,7 @@ const COLUMNS = range(GRID_LIMITS.minColumns, GRID_LIMITS.maxColumns);
 const ROWS = range(GRID_LIMITS.minRows, GRID_LIMITS.maxRows);
 const nothing = () => undefined;
 
-export function GridView({ state, page, screen, selected, pressed, feedback, dispatch, onSelect, onDelete }: Props) {
+export function GridView({ state, page, screen, selected, pressed, feedback, dispatch, onSelect, onDelete, onMenu }: Props) {
   const { grid, pages } = state.profile;
   const hidden = Object.keys(page.keys).filter((position) => !isInsideGrid(position, grid)).length;
   const ratio = screen.width / screen.height;
@@ -59,7 +61,7 @@ export function GridView({ state, page, screen, selected, pressed, feedback, dis
             }
           >
             <div className="deck-page">
-              <KeyGrid page={page} grid={grid}>
+              <KeyGrid page={page} pages={pages} grid={grid}>
                 {(position, keyData, style, size) => (
                   <Cell
                     key={position}
@@ -72,6 +74,7 @@ export function GridView({ state, page, screen, selected, pressed, feedback, dis
                     outcome={feedback.get(keyData?.id ?? '')}
                     onSelect={() => onSelect(position)}
                     onDelete={() => onDelete(position)}
+                    onMenu={(x, y) => onMenu(position, x, y)}
                   />
                 )}
               </KeyGrid>
@@ -124,9 +127,10 @@ interface CellProps {
   outcome: Outcome | undefined;
   onSelect: () => void;
   onDelete: () => void;
+  onMenu: (x: number, y: number) => void;
 }
 
-function Cell({ position, keyData, style, size, selected, pressed, outcome, onSelect, onDelete }: CellProps) {
+function Cell({ position, keyData, style, size, selected, pressed, outcome, onSelect, onDelete, onMenu }: CellProps) {
   const data: DragSource | undefined = keyData && { kind: 'key', position, keyData };
   const draggable = useDraggable({ id: `key:${position}`, disabled: !keyData, ...(data ? { data } : {}) });
   const droppable = useDroppable({ id: position });
@@ -148,6 +152,11 @@ function Cell({ position, keyData, style, size, selected, pressed, outcome, onSe
       aria-pressed={selected}
       aria-label={keyData ? `${keyLabel(keyData)}, ${place}` : `Case vide, ${place}`}
       onClick={onSelect}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onSelect();
+        onMenu(event.clientX, event.clientY);
+      }}
       onKeyUp={(event) => {
         if (keyData && (event.key === 'Delete' || event.key === 'Backspace')) onDelete();
       }}

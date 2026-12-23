@@ -38,6 +38,10 @@
     "allow-add-icon-folder",
     "allow-remove-icon-folder",
     "allow-get-program-icon",
-    "allow-get-sound-choices"
+    "allow-get-sound-choices",
+    "allow-get-elgato-profiles",
+    "allow-import-elgato-profile",
+    "allow-import-file",
+    "allow-get-applications"
   ]
 }

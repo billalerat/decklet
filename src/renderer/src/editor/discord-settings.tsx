@@ -1,30 +1,23 @@
 import { useEffect, useState } from 'react';
-import type { ActionSettings, Key } from '@shared/model';
+import type { ActionSettings } from '@shared/model';
 import type { DiscordSound, DiscordState, Named } from '@shared/protocol';
-import { api, errorMessage, type Dispatch } from './api';
+import { api, errorMessage } from './api';
 import { DiscordDialog, DISCORD_STATUS } from './discord-dialog';
 import { Choice, Field } from './form';
 
 interface Props {
+  actionId: string;
   discord: DiscordState | null;
-  pageId: string;
-  position: string;
-  keyData: Key;
-  dispatch: Dispatch;
+  draft: ActionSettings;
+  set: (changes: ActionSettings) => void;
   onError: (message: string) => void;
 }
 
 /** Settings of the Discord actions. Names are those of `src-tauri/src/actions/discord.rs`. */
-export function DiscordSettings({ discord, pageId, position, keyData, dispatch, onError }: Props) {
+export function DiscordSettings({ actionId, discord, draft, set, onError }: Props) {
   const [isOpen, setIsOpen] = useState(false);
-  const [draft, setDraft] = useState<ActionSettings>(keyData.settings);
   if (!discord) return null;
 
-  const set = (changes: ActionSettings) => {
-    const settings = { ...draft, ...changes };
-    setDraft(settings);
-    dispatch({ type: 'key.update', pageId, position, patch: { settings } });
-  };
   const text = (name: string, fallback: string) => {
     const value = draft[name];
     return typeof value === 'string' && value ? value : fallback;
@@ -46,7 +39,7 @@ export function DiscordSettings({ discord, pageId, position, keyData, dispatch, 
         </button>
       </div>
       {isOpen && <DiscordDialog discord={discord} onClose={() => setIsOpen(false)} />}
-      <Form actionId={keyData.actionId} {...{ draft, discord, set, text, onError }} />
+      <Form {...{ actionId, draft, discord, set, text, onError }} />
     </>
   );
 }

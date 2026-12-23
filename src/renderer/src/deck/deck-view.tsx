@@ -72,7 +72,7 @@ export function DeckView() {
     const isShown = candidate === page;
     return (
       <div key={candidate.id} className="deck-page" style={{ left: `${offset * 100}%`, right: `${offset * -100}%` }} inert={!isShown} aria-hidden={!isShown}>
-        <KeyGrid page={candidate} grid={grid} testId={isShown ? 'deck-grid' : undefined}>
+        <KeyGrid page={candidate} pages={state.profile.pages} grid={grid} testId={isShown ? 'deck-grid' : undefined}>
           {(position, key, style, size) =>
             key ? (
               <DeckKey

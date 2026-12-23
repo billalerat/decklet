@@ -5,6 +5,7 @@ pub mod discord;
 mod http;
 mod keys;
 mod launch;
+mod multi;
 mod navigation;
 pub mod open_url;
 
@@ -27,6 +28,9 @@ pub async fn execute(core: &Core, key: &Key) -> ActionResult {
         builtin::OPEN_URL => open_url::run(parse(settings)?).await,
         builtin::KEYS => keys::run(parse(settings)?).await,
         builtin::HTTP => http::run(core.http(), parse(settings)?).await,
+        builtin::MULTI => multi::run(core, key, parse(settings)?).await,
+        builtin::TIMER => core.timers().press(key),
+        builtin::TIMER_RESET => core.timers().reset(key.id),
         builtin::MONITOR => launch::task_manager().await,
         // Its sliders answer to fingers, not to a press.
         builtin::MIXER => Ok(String::new()),
@@ -56,8 +60,10 @@ pub fn default_settings(action_id: &str) -> ActionSettings {
     let value = match action_id {
         builtin::RUN => json!({ "mode": "app", "path": "", "args": "", "command": "" }),
         builtin::OPEN_URL => json!({ "url": "" }),
-        builtin::KEYS => json!({ "mode": "shortcut", "shortcut": null, "text": "", "enter": false }),
+        builtin::KEYS => json!({ "mode": "shortcut", "shortcut": null, "hold": 0, "text": "", "enter": false }),
         builtin::HTTP => json!({ "method": "GET", "url": "", "headers": "", "body": "" }),
+        builtin::MULTI => json!({ "mode": "sequence", "steps": [] }),
+        builtin::TIMER => json!({ "kind": "timer", "seconds": 300, "sound": true }),
         builtin::MONITOR => json!({ "sensor": "all" }),
         builtin::MIXER => json!({ "channels": [
             { "target": "master" },
@@ -83,6 +89,13 @@ pub fn default_settings(action_id: &str) -> ActionSettings {
         serde_json::Value::Object(settings) => settings,
         _ => ActionSettings::new(),
     }
+}
+
+/// The key, doing another action. Its settings only hold what the user changed.
+pub fn with_action(key: Key, action_id: String, changes: ActionSettings) -> Key {
+    let mut settings = default_settings(&action_id);
+    settings.extend(changes);
+    Key { action_id, settings, ..key }
 }
 
 /// Settings structs use defaults: a key made by an older version may lack some fields.

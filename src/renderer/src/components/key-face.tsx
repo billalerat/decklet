@@ -5,7 +5,7 @@ import type { Outcome } from '@shared/protocol';
 import { Glyph } from './glyph';
 import { InkImage } from './ink-image';
 import { useActionName, usePresentation } from './use-presentation';
-import { MixerPanel, MonitorFace, PlayerPanel } from './widgets';
+import { MixerPanel, MonitorFace, PlayerPanel, TimerFace } from './widgets';
 
 interface Props {
   keyData: Key;
@@ -45,6 +45,13 @@ export function KeyFace({ keyData, size = ONE_CELL, imageUrl, isPressed = false,
   const widget = display?.widget;
   if (widget?.kind === 'mixer') return <MixerPanel channels={widget.channels} size={size} />;
   if (widget?.kind === 'player') return <PlayerPanel player={widget} size={size} isPressed={isPressed} outcome={outcome} />;
+  if (widget?.kind === 'timer') {
+    return (
+      <span {...props} data-light={widget.phase === 'running' ? 'on' : 'off'} data-ringing={widget.phase === 'ringing'}>
+        <TimerFace timer={widget} title={keyData.title} />
+      </span>
+    );
+  }
   if (widget?.kind === 'monitor') {
     return (
       <span {...props}>

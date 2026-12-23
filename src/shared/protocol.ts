@@ -5,8 +5,10 @@ export type Outcome = 'ok' | 'alert';
 
 export interface Channel {
   name: string;
-  /** From 0 to 1. */
+  /** Place of the slider, from 0 to 1. */
   volume: number;
+  /** What to write: Discord amplifies people up to 200 %. */
+  percent: number;
   isMuted: boolean;
   /** False while the program is closed. */
   isAvailable: boolean;
@@ -16,6 +18,7 @@ export interface Channel {
 export type Widget =
   | { kind: 'mixer'; channels: Channel[] }
   | { kind: 'player'; title: string; artist: string; cover: string | null; isPlaying: boolean; isAvailable: boolean }
+  | { kind: 'timer'; text: string; progress: number; phase: 'idle' | 'running' | 'paused' | 'ringing' }
   | { kind: 'monitor'; gauges: { name: string; value: number | null; text: string }[]; history: number[] };
 
 export type MediaCommand = 'toggle' | 'next' | 'previous';
@@ -131,13 +134,15 @@ export interface Preferences {
   deckScreen: { id: string; name: string } | null;
   isDeckOpen: boolean;
   keepRunning: boolean;
+  /** Shows the profile of the program being used. */
+  autoProfile: boolean;
   /** Null when this copy of Decklet cannot start with Windows. */
   startsWithWindows: boolean | null;
 }
 
 export type PreferenceChange =
   | { type: 'deckScreen'; value: string | null }
-  | { type: 'keepRunning' | 'startsWithWindows'; value: boolean };
+  | { type: 'keepRunning' | 'startsWithWindows' | 'autoProfile'; value: boolean };
 
 export type IconSource = 'all' | 'lines' | 'logos' | 'packs';
 
@@ -166,6 +171,15 @@ export interface SoundChoices {
   apps: Named[];
   /** Identifiers of the programs that play music now. */
   players: string[];
+}
+
+/** Mirrors `Report` in `src-tauri/src/imports.rs`. */
+export interface ImportReport {
+  /** Null for a single key. */
+  profile: string | null;
+  count: number;
+  /** Names of the actions that Decklet does not have. */
+  missing: string[];
 }
 
 export interface IconSources {
@@ -213,6 +227,12 @@ export interface EditorApi {
   removeIconFolder(folder: string): Promise<IconSources>;
   getProgramIcon(path: string): Promise<Icon>;
   getSoundChoices(): Promise<SoundChoices>;
+  /** Programs with a window: file name, and name. */
+  getApplications(): Promise<Named[]>;
+  getElgatoProfiles(): Promise<Named[]>;
+  importElgatoProfile(id: string): Promise<ImportReport>;
+  /** Null when cancelled. A single key goes to `position`. */
+  importFile(pageId: string, position: Position | null): Promise<ImportReport | null>;
   openConfigFolder(): Promise<void>;
   onEvent(listener: (event: DeckEvent) => void): () => void;
 }
