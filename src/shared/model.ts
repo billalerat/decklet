@@ -36,6 +36,8 @@ export interface AppRule {
   name: string;
   /** True as long as it is open, false only while it is in front. */
   whileOpen: boolean;
+  /** The page to show with it. Absent: the last one seen. */
+  pageId?: string;
 }
 
 export interface Key {

@@ -279,7 +279,7 @@ interface TargetSelectProps {
 }
 
 function TargetSelect({ label, value: { target, app = '', id: personId = '', name = '' }, apps = [], people, onChange }: TargetSelectProps) {
-  const isAway = target === 'person' && !people?.some(({ id }) => id === personId);
+  const isAway = target === 'person' && personId !== '' && !people?.some(({ id }) => id === personId);
   const isMissing = target === 'app' && !apps.some(({ id }) => id.toLowerCase() === app.toLowerCase());
   const current = target === 'app' ? `app:${apps.find(({ id }) => id.toLowerCase() === app.toLowerCase())?.id ?? app}` : target === 'person' ? `person:${personId}` : target;
   return (
@@ -291,7 +291,7 @@ function TargetSelect({ label, value: { target, app = '', id: personId = '', nam
         const value = event.target.value;
         if (value.startsWith('person:')) {
           const id = value.slice(7);
-          return onChange({ target: 'person', id, name: people?.find((person) => person.id === id)?.name ?? name });
+          return onChange({ target: 'person', id, name: id && (people?.find((person) => person.id === id)?.name ?? name) });
         }
         if (!value.startsWith('app:')) return onChange({ target: value });
         const id = value.slice(4);
@@ -307,9 +307,9 @@ function TargetSelect({ label, value: { target, app = '', id: personId = '', nam
       </optgroup>
       {people && (
         <optgroup label="Personnes dans ton salon Discord">
+          <option value="person:">La première personne du salon</option>
           {isAway && <option value={`person:${personId}`}>{name || 'Personne'} (absente)</option>}
           {people.map(({ id, name: personName }) => <option key={id} value={`person:${id}`}>{personName}</option>)}
-          {people.length === 0 && !isAway && <option disabled>Rejoins un salon vocal pour voir tes amis</option>}
         </optgroup>
       )}
     </select>
@@ -317,7 +317,7 @@ function TargetSelect({ label, value: { target, app = '', id: personId = '', nam
 }
 
 const defaultName = ({ target, app = '' }: Target) =>
-  ({ master: 'PC', microphone: 'Micro', front: 'Jeu', person: 'Discord' })[target] ?? app.replace(/\.exe$/i, '');
+  ({ master: 'PC', microphone: 'Micro', front: 'Jeu', person: 'Ami' })[target] ?? app.replace(/\.exe$/i, '');
 
 /** Windows only gives an identifier, such as "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App". */
 function playerName(id: string): string {

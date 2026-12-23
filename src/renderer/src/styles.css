@@ -563,6 +563,7 @@
     --level: var(--volume);
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
     text-align: center;
   }
@@ -596,6 +597,7 @@
   }
   .fader-label {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     padding-top: calc(5 * var(--u));
     border-radius: calc(7 * var(--u));
     line-height: 1.12;
@@ -620,6 +622,17 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     opacity: 0.8;
+  }
+  /* Three sliders on one key: the whole name matters more than its size. */
+  .panel-mixer[data-narrow='true'] {
+    gap: calc(2 * var(--u));
+    padding-inline: calc(5 * var(--u));
+  }
+  .panel-mixer[data-narrow='true'] .fader-name {
+    font-size: min(8.4 * var(--k), 13.5 * var(--u));
+  }
+  .panel-mixer[data-narrow='true'] .fader-value {
+    font-size: min(8 * var(--k), 13 * var(--u));
   }
   .fader[data-muted='true'] .fader-label {
     color: #ff9486;

@@ -357,3 +357,17 @@ fn pinned_keys_are_on_every_page() {
     store.dispatch(Command::PageDelete { page_id: first }).unwrap();
     assert_eq!(store.active_profile().page(second).unwrap().keys[&at(2, 1)].id, id, "it moves when its page goes away");
 }
+
+#[test]
+fn profiles_added_by_hand_come_last_by_name() {
+    let (folder, mut store) = new_store();
+    let model = store.active_profile().clone();
+    store.flush().unwrap();
+    for name in ["Vidéo", "accueil", "Jeux"] {
+        let profile = Profile { id: Uuid::new_v4(), name: name.into(), ..model.clone() };
+        let path = folder.path().join("profiles").join(format!("{}.json", profile.id));
+        fs::write(path, serde_json::to_string(&profile).unwrap()).unwrap();
+    }
+    let names: Vec<_> = open(&folder).state().profiles.into_iter().map(|profile| profile.name).collect();
+    assert_eq!(names, ["Par défaut", "accueil", "Jeux", "Vidéo"]);
+}

@@ -174,6 +174,9 @@ pub struct AppRule {
     /// True as long as it is open, false only while it is in front.
     #[serde(default)]
     pub while_open: bool,
+    /// The page to show with it. None: the last one seen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

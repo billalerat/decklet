@@ -3,12 +3,11 @@
 use serde::Deserialize;
 use serde_json::json;
 
-
 use super::{Level, LevelChange, MediaCommand, Pc, Side, State, Target, choose};
 use crate::{
     actions::{ActionResult, builtin},
     core::Core,
-    discord::DiscordState,
+    discord::{DiscordState, Person},
     model::{ActionSettings, Channel, Display, Gauge, Key, KeyButton, Light, Widget},
 };
 
@@ -139,7 +138,7 @@ fn default_name(target: &Target) -> String {
         Target::Microphone => "Micro".into(),
         Target::Front => "Jeu".into(),
         Target::App { app } => app.strip_suffix(".exe").unwrap_or(app).to_owned(),
-        Target::Person { .. } => "Discord".into(),
+        Target::Person { .. } => "Ami".into(),
     }
 }
 
@@ -150,8 +149,12 @@ fn name_of(name: &str, target: &Target) -> String {
 /// Discord goes up to 200 %: the middle of the slider is the normal volume.
 const MAX_PERSON: f32 = 200.0;
 
+fn find_person<'a>(discord: &'a DiscordState, id: &str) -> Option<&'a Person> {
+    discord.people.iter().find(|person| id.is_empty() || person.id == id)
+}
+
 fn person_level(discord: &DiscordState, id: &str) -> Option<Level> {
-    let person = discord.people.iter().find(|person| person.id == id)?;
+    let person = find_person(discord, id)?;
     Some(Level { volume: (person.volume as f32 / MAX_PERSON).clamp(0.0, 1.0), is_muted: person.mute })
 }
 
@@ -161,8 +164,12 @@ fn mixer(settings: &MixerSettings, state: &State, discord: &DiscordState) -> Wid
             Target::Person { id } => (person_level(discord, id), MAX_PERSON),
             target => (state.levels.get(target), 100.0),
         };
+        let friend = match &channel.target {
+            Target::Person { id } if channel.name.is_empty() => find_person(discord, id),
+            _ => None,
+        };
         Channel {
-            name: name_of(&channel.name, &channel.target),
+            name: friend.map_or_else(|| name_of(&channel.name, &channel.target), |person| person.name.clone()),
             volume: level.map_or(0.0, |level| (level.volume * 1000.0).round() / 1000.0),
             percent: level.map_or(0, |level| (level.volume * full).round() as u16),
             is_muted: level.is_some_and(|level| level.is_muted),
@@ -338,7 +345,8 @@ async fn set_level(core: &Core, target: &Target, change: LevelChange) -> Result<
         LevelChange::Volume(volume) => json!({ "volume": (volume * MAX_PERSON).round() as u32 }),
         LevelChange::Mute(is_muted) => json!({ "mute": is_muted }),
     };
-    core.discord().set_person(id, settings).await?;
+    let person = find_person(&core.discord().state(), id).ok_or("Cette personne n’est pas dans ton salon vocal.")?.id.clone();
+    core.discord().set_person(&person, settings).await?;
     core.pc().look_at_levels();
     Ok(())
 }

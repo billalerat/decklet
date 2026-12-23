@@ -10,8 +10,9 @@ import type { Channel, KeyButton, MediaCommand, Outcome, Widget } from '@shared/
 /** Sliders like those of a mixing desk. */
 export function MixerPanel({ channels, size }: { channels: Channel[]; size: Grid }) {
   const isFlat = size.rows === 1 && size.columns > 1 && channels.length === 1;
+  const isNarrow = channels.length >= 3 * size.columns;
   return (
-    <span className="panel panel-mixer" data-flat={isFlat}>
+    <span className="panel panel-mixer" data-flat={isFlat} data-narrow={isNarrow}>
       {channels.map((channel, index) => (
         <span
           key={index}
@@ -34,7 +35,7 @@ export function MixerPanel({ channels, size }: { channels: Channel[]; size: Grid
           <span className="fader-label" data-button={channel.isAvailable ? encode({ kind: 'mute', index }) : undefined}>
             <span className="fader-name">{channel.name}</span>
             <span className="fader-value">
-              {channel.isMuted ? <><VolumeX size="1.1em" /> Coupé</> : channel.isAvailable ? `${channel.percent} %` : 'Pas de son'}
+              {channel.isMuted ? <><VolumeX size="1.1em" /> Coupé</> : channel.isAvailable ? `${channel.percent} %` : isNarrow ? '–' : 'Pas de son'}
             </span>
           </span>
         </span>

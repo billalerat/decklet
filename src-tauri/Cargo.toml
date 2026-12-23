@@ -1,6 +1,6 @@
 [package]
 name = "decklet"
-version = "0.7.0"
+version = "1.0.0"
 description = "Alternative open source, légère et modulaire à Elgato Stream Deck"
 license = "MIT"
 edition = "2024"

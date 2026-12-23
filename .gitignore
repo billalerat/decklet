@@ -3,3 +3,5 @@ dist/
 src-tauri/target/
 src-tauri/gen/
 *.log
+# Made for one person, with icons that cannot be shared.
+mes-profils/

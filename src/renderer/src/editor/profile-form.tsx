@@ -19,6 +19,7 @@ const fileName = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
 export function ProfileForm({ profile, isActive, dispatch, onError }: Props) {
   const [open, setOpen] = useState<Named[] | null>(null);
   const rules = profile.apps ?? [];
+  const pages = profile.pages.filter((page) => page.parentId === null);
   useEffect(() => {
     api.getApplications().then(setOpen, (reason: unknown) => onError(errorMessage(reason)));
   }, [onError]);
@@ -51,6 +52,20 @@ export function ProfileForm({ profile, isActive, dispatch, onError }: Props) {
             options={[['front', 'Au premier plan'], ['open', 'Tant qu’elle est ouverte']]}
             onChange={(value) => set(rules.with(index, { ...rule, whileOpen: value === 'open' }))}
           />
+          {pages.length > 1 && (
+            <select
+              aria-label={`Page à montrer avec ${rule.name || rule.app}`}
+              className="control"
+              value={pages.some(({ id }) => id === rule.pageId) ? rule.pageId : ''}
+              onChange={(event) => {
+                const { pageId: _, ...rest } = rule;
+                set(rules.with(index, event.target.value ? { ...rest, pageId: event.target.value } : rest));
+              }}
+            >
+              <option value="">Dernière page utilisée</option>
+              {pages.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          )}
         </div>
       ))}
       <select

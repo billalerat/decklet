@@ -69,11 +69,9 @@ impl DeckStore {
         // Reconcile the order with the files really present (added or removed by hand).
         let profiles = &store.profiles;
         store.settings.profile_order.retain(|id| profiles.contains_key(id));
-        for id in store.profiles.keys() {
-            if !store.settings.profile_order.contains(id) {
-                store.settings.profile_order.push(*id);
-            }
-        }
+        let mut added: Vec<_> = profiles.values().filter(|profile| !store.settings.profile_order.contains(&profile.id)).collect();
+        added.sort_by_key(|profile| (profile.name.to_lowercase(), profile.id));
+        store.settings.profile_order.extend(added.iter().map(|profile| profile.id));
         if store.profiles.is_empty() {
             store.add_profile("Par défaut".into());
         }
@@ -246,7 +244,12 @@ impl DeckStore {
     /// The programs of every profile, in order.
     pub fn app_rules(&self) -> Vec<(Uuid, Vec<AppRule>)> {
         let profiles = self.settings.profile_order.iter().filter_map(|id| self.profiles.get(id));
-        profiles.filter(|profile| !profile.apps.is_empty()).map(|profile| (profile.id, profile.apps.clone())).collect()
+        // A page may have been deleted since.
+        let rules = |profile: &Profile| {
+            let rule = |rule: &AppRule| AppRule { page_id: rule.page_id.filter(|id| profile.page(*id).is_some()), ..rule.clone() };
+            profile.apps.iter().map(rule).collect()
+        };
+        profiles.filter(|profile| !profile.apps.is_empty()).map(|profile| (profile.id, rules(profile))).collect()
     }
 
     pub fn has_auto_profile(&self) -> bool {

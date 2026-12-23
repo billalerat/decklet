@@ -282,6 +282,10 @@ const scenarios = {
     await until('muted in discord', () => discord.person.mute);
     await fader.locator('.fader-label').click();
     await until('back', () => !discord.person.mute);
+    await editor.getByLabel('Curseur 1', { exact: true }).selectOption({ label: 'La première personne du salon' });
+    await fader.getByText('Ana').waitFor();
+    await deck.mouse.click(track.x + track.width / 2, track.y + track.height * 0.25);
+    await until('first person', () => Math.abs(discord.person.volume - 150) < 4);
     step('curseur pour le volume d’un ami');
 
     await place('0,1', 'Partager l’écran');
@@ -623,6 +627,15 @@ const scenarios = {
     await programs('explorer.exe');
     await until('back after the game', async () => (await shown()) === 'Par défaut');
     step('le profil suit le jeu, puis revient');
+
+    await editor.getByLabel('Profil', { exact: true }).selectOption({ label: 'Mes raccourcis' });
+    await editor.getByLabel('Ajouter une page').click();
+    await editor.getByLabel('Page à montrer avec Un jeu').selectOption({ label: 'Page 2' });
+    await page(1).click();
+    await editor.getByLabel('Profil', { exact: true }).selectOption({ label: 'Par défaut' });
+    await programs('Jeu.exe');
+    await until('page of the game', () => page(2).getAttribute('aria-current').then(Boolean, () => false));
+    step('chaque application a sa page');
   },
 
   async icons({ session, editor, home, label, place, openDeck, step }) {

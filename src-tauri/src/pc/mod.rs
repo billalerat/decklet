@@ -47,7 +47,8 @@ pub enum Target {
     Front,
     /// File name of a program, such as "Discord.exe".
     App { app: String },
-    /// Someone in the same voice channel on Discord, by id. Not for `Machine`: Discord decides.
+    /// Someone in the same voice channel on Discord, by id, or the first one when it is empty.
+    /// Not for `Machine`: Discord decides.
     Person { id: String },
 }
 

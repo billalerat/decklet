@@ -3,6 +3,14 @@
 Alternative open source, légère et modulaire à Elgato Stream Deck.
 Cœur en Rust (Tauri 2), interface en React, TypeScript et Tailwind.
 
+## Installer
+
+`npm run build` crée l'installateur dans `src-tauri/target/release/bundle/nsis/`. Il installe Decklet pour l'utilisateur
+Windows, sans droits d'administrateur, et garde les touches d'une version précédente.
+
+Première fois : **Réglages** pour choisir l'écran du deck, puis glisser une action sur une case. Sans touche sélectionnée,
+le panneau de droite règle la page et les applications qui affichent le profil.
+
 ## Commandes
 
 Prérequis pour développer : Node 22+, Rust stable et, sous Windows, les outils de compilation C++ de Visual Studio.
@@ -103,7 +111,7 @@ La recherche comprend le français (« épée » trouve « sword ») grâce à `
 ## Son, musique et état du PC
 
 - **Curseurs de volume** : tout le PC, le micro, une application, ou celle au premier plan (le jeu en cours). Glisser règle
-  le volume, toucher le nom coupe le son.
+  le volume, toucher le nom coupe le son. Aussi pour un ami sur Discord (100 % au milieu), choisi ou le premier du salon.
 - **Sortie audio** : Windows n'a pas de fonction documentée pour en changer. `audio.rs` utilise celle dont se servent tous
   les outils de ce genre, inchangée depuis Windows 7.
 - **Musique en cours** : Apple Music, Spotify, navigateurs, tout ce qui se déclare à Windows.
@@ -121,7 +129,7 @@ Les tests ne touchent jamais au vrai son : `DECKLET_FAKE_PC=1`.
 - **Touche épinglée** : elle reste sur sa page (`pinned`) et s'affiche sur les autres là où sa place est libre. `visible_keys`
   (Rust) et `visibleKeys` (TypeScript) font le même calcul.
 - **Profil automatique** : chaque profil a sa liste d'applications. Seul un changement d'application compte : l'utilisateur
-  peut choisir un autre profil pendant un jeu et le garder.
+  peut choisir un autre profil pendant un jeu et le garder. Dans un même profil, chaque application peut afficher sa page.
 - **Import Elgato** : profils et touches des versions 6 à 8, et profils présents sur le PC. Les actions sans équivalent sont
   gardées telles quelles : elles marchent si leur plugin est installé.
 
@@ -163,6 +171,7 @@ fenêtre de partage par l'accessibilité de Windows. Il la reconnaît à sa form
 
 Sous Windows : `%APPDATA%\Decklet\config` (`settings.json`, `profiles/`, `images/`, `plugin-settings/`, `discord.json`).
 La variable `DECKLET_HOME` permet de choisir un autre dossier.
+Un profil ajouté à la main dans `profiles/` apparaît au démarrage suivant, après les autres.
 Un fichier au contenu invalide est renommé en `.invalid-<date>`, jamais écrasé.
 Les réglages des actions sont enregistrés en clair, y compris les en-têtes HTTP.
 
@@ -178,8 +187,8 @@ La suite est dans [docs/plan.md](docs/plan.md) :
 - [x] Étape 2 : look « Console »
 - [x] Étape 3 : bibliothèque d'icônes
 - [x] Étape 4 : son, musique, état du PC
-- [ ] Étape 5 : touches avancées (à valider)
-- [ ] Étape 6 : profils, OBS, installateur
+- [x] Étape 5 : touches avancées
+- [ ] Étape 6 : profils sur mesure et version 1.0.0 (à valider)
 
 ## Crédits
 
