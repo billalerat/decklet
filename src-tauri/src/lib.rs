@@ -470,7 +470,7 @@ fn is_started_hidden(_: impl Iterator<Item = String>) -> bool {
 pub fn run() {
     // The same program, started as an administrator for one job.
     #[cfg(windows)]
-    if let Some(code) = pc::processor::run_job(&std::env::args().collect::<Vec<_>>()) {
+    if let Some(code) = pc::helper::run_job(&std::env::args().collect::<Vec<_>>()) {
         std::process::exit(code);
     }
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,decklet_lib=info")).init();

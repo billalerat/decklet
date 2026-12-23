@@ -256,6 +256,10 @@ impl DeckStore {
         self.settings.auto_profile
     }
 
+    pub fn shows_frames(&self) -> bool {
+        self.settings.shows_frames
+    }
+
     fn apply(&mut self, command: Command) -> CommandResult {
         match command {
             Command::Undo => self.undo()?,
@@ -733,6 +737,7 @@ fn default_settings() -> Settings {
         icon_folders: Vec::new(),
         keep_running: true,
         auto_profile: true,
+        shows_frames: false,
     }
 }
 

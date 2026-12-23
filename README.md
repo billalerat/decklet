@@ -65,7 +65,8 @@ src-tauri/src/
     audio.rs     volumes et périphériques (Core Audio)
     media.rs     musique en cours, comme Windows la montre au-dessus du volume
     sensors.rs   processeur, mémoire, disques, réseau, carte NVIDIA (NVML)
-    processor.rs température et puissance du processeur, avec PawnIO
+    helper.rs    lu en administrateur : processeur (PawnIO), images par seconde
+    frames.rs    images par seconde d'un jeu, annoncées par Windows (ETW)
     hwinfo.rs    capteurs partagés par HWiNFO
     readings.rs  un capteur, et comment sa valeur s'écrit
     monitor.rs   touche « État du PC » et tableau de bord
@@ -125,8 +126,12 @@ La recherche comprend le français (« épée » trouve « sword ») grâce à `
 - **Température et puissance du processeur** (Intel) : seul un administrateur peut les lire, avec le pilote libre
   [PawnIO](https://pawnio.eu), installé à part. Decklet reste un programme ordinaire. Le bouton **Activer** copie Decklet dans
   « Program Files » et crée la tâche planifiée « Decklet capteurs », qui ne fait que cela : à chaque demande, elle lit quelques
-  registres et laisse deux nombres dans une mémoire que personne d'autre ne peut écrire (`processor.rs`). **Arrêter** enlève
+  registres et laisse deux nombres dans une mémoire que personne d'autre ne peut écrire (`helper.rs`). **Arrêter** enlève
   tout. Si Decklet est désinstallé sans l'avoir fait, la tâche s'efface seule au démarrage suivant du PC.
+- **Images par seconde** : **Réglages**, puis « Images par seconde sous l'heure ». La même tâche écoute ce que Windows
+  annonce pour chaque image (ETW, fournisseur DXGI) : rien n'entre dans le jeu. « 1 % low » est la moyenne du centième
+  d'images le plus lent, sur 30 secondes. Les jeux Direct3D 10, 11 et 12 sont comptés, pas ceux en OpenGL ou en Vulkan pur.
+  Personne ne demande : la tâche dort, et n'écoute plus.
 - **HWiNFO** apporte tous les autres capteurs, tant qu'il est ouvert. `hwinfo.rs` lit les deux partages
   décrits dans son manuel : « Shared Memory Support » (tout, 12 heures dans la version gratuite) ou « HWiNFO Gadget » (les
   capteurs cochés). Une touche retient un capteur par son nom : elle marche avec l'un comme avec l'autre.

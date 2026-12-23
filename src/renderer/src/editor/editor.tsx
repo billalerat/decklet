@@ -56,6 +56,7 @@ export function Editor() {
         case 'catalog':
         case 'displays':
         case 'plugins':
+        case 'frames':
           return receive(event);
         case 'discord':
           return setDiscord(event.discord);

@@ -118,14 +118,17 @@ pub fn front_program() -> Option<String> {
     program_name(process)
 }
 
-/// File name of the program in front, and of all those that have a window. None while Decklet is in front.
-pub fn programs(with_open: bool) -> Option<(String, Vec<String>)> {
+/// The program in front. None for Decklet.
+pub fn front_process() -> Option<u32> {
     let mut process = 0;
     // SAFETY: a plain query, that writes the process here.
     unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut process) };
-    if process == 0 || process == std::process::id() {
-        return None;
-    }
+    (process != 0 && process != std::process::id()).then_some(process)
+}
+
+/// File name of the program in front, and of all those that have a window. None while Decklet is in front.
+pub fn programs(with_open: bool) -> Option<(String, Vec<String>)> {
+    let process = front_process()?;
     let mut open: Vec<u32> = if with_open { all().into_iter().map(|window| window.process).collect() } else { Vec::new() };
     open.sort_unstable();
     open.dedup();

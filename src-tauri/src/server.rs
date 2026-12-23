@@ -259,7 +259,8 @@ async fn serve_client(
                     event @ (Event::State { .. }
                     | Event::Feedback { .. }
                     | Event::Catalog { .. }
-                    | Event::Displays { .. }),
+                    | Event::Displays { .. }
+                    | Event::Frames { .. }),
                 ) => send(&mut socket, &event).await?,
                 Ok(_) => {}
                 // Too slow to follow: what matters is the latest state.
@@ -295,9 +296,10 @@ async fn serve_client(
 }
 
 async fn send_snapshot(socket: &mut WebSocket, core: &Core) -> Result<()> {
-    let Presentation { actions, displays, .. } = core.presentation();
+    let Presentation { actions, displays, frames, .. } = core.presentation();
     send(socket, &Event::Catalog { actions }).await?;
     send(socket, &Event::State { state: core.state() }).await?;
+    send(socket, &Event::Frames { frames }).await?;
     send(socket, &Event::Displays { displays }).await
 }
 
@@ -361,7 +363,7 @@ mod tests {
         core.dispatch(Command::KeyAssign { page_id, position, action_id }).unwrap();
 
         let (mut client, _) = connect_async(socket_url(server)).await.unwrap();
-        for expected in ["catalog", "state", "displays"] {
+        for expected in ["catalog", "state", "frames", "displays"] {
             let text = client.next().await.unwrap().unwrap().into_text().unwrap();
             assert!(text.starts_with(&format!(r#"{{"type":"{expected}""#)));
         }

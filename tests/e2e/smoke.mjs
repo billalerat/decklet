@@ -954,6 +954,39 @@ const scenarios = {
     await session.stop(() => promisify(execFile)('taskkill', ['/PID', String(session.process.pid), '/T', '/F']));
   },
 
+  async frames({ session, editor, home, place, openDeck, step }) {
+    await place('0,0', 'État du PC');
+    await editor.getByLabel('Ajouter une page').click();
+    const deck = await openDeck();
+    await deck.setViewportSize({ width: 1024, height: 600 });
+    const numbers = deck.locator('.rail-frames');
+    assert.equal(await numbers.count(), 0, 'not asked for');
+    const box = editor.getByRole('checkbox', { name: /Images par seconde/ });
+    await editor.getByRole('button', { name: 'Réglages' }).click();
+    await box.check();
+    await numbers.waitFor();
+    assert.deepEqual(await numbers.locator('b').allInnerTexts(), ['–', '–'], 'no game yet');
+    await shot(editor, 'frames-setting');
+    await editor.getByRole('dialog', { name: 'Réglages' }).getByRole('button', { name: 'Fermer' }).click();
+
+    await writeFile(join(home, 'programs.txt'), 'Jeu.exe');
+    await until('numbers of the game', async () => (await numbers.locator('b').allInnerTexts()).join() === '143,98');
+    await deck.getByRole('button', { name: 'Page 1' }).click();
+    await until('other page', () => isOnPage(deck, 'Page 1'));
+    assert.deepEqual(await numbers.locator('b').allInnerTexts(), ['143', '98'], 'on every page');
+    const [clock, frames] = [await deck.locator('.rail-clock').boundingBox(), await numbers.boundingBox()];
+    assert.ok(frames.y > clock.y + clock.height, 'under the time');
+    await shot(deck, 'frames');
+    await writeFile(join(home, 'programs.txt'), 'explorer.exe');
+    await until('the game is over', async () => (await numbers.locator('b').first().innerText()) === '–');
+    step('images par seconde et 1 % low sous l’heure, sur toutes les pages');
+
+    await editor.getByRole('button', { name: 'Réglages' }).click();
+    await box.uncheck();
+    await numbers.waitFor({ state: 'detached' });
+    step('images par seconde : cacher');
+  },
+
   async categories({ session, editor, label, place, choose, step }) {
     const column = () => session.editor.locator('aside').first();
     const header = (name) => column().getByRole('button', { name, exact: true });

@@ -15,7 +15,7 @@ use crate::{
     discord::{Discord, Endpoints},
     actions::{self, ActionResult, builtin},
     model::{
-        ActionSettings, AppRule, Command, DeckInput, DeckSettings, DeckState, Display, Event, Key, Outcome, PluginAction, PluginInfo,
+        ActionSettings, AppRule, Command, DeckInput, DeckSettings, DeckState, Display, Event, FrameRate, Key, Outcome, PluginAction, PluginInfo,
         Position, Presentation, Profile, ServerSettings, Settings,
     },
     pc::{self, Pc},
@@ -50,6 +50,7 @@ struct PluginView {
     actions: Vec<PluginAction>,
     displays: HashMap<Uuid, Display>,
     plugins: Vec<PluginInfo>,
+    frames: Option<FrameRate>,
 }
 
 impl Core {
@@ -311,7 +312,19 @@ impl Core {
             actions: view.actions.clone(),
             displays: view.displays.values().cloned().collect(),
             plugins: view.plugins.clone(),
+            frames: view.frames,
         }
+    }
+
+    /// Under the clock of the deck. None hides them.
+    pub(crate) fn show_frames(&self, frames: Option<FrameRate>) {
+        if std::mem::replace(&mut self.plugins().frames, frames) != frames {
+            self.emit(Event::Frames { frames });
+        }
+    }
+
+    pub fn shows_frames(&self) -> bool {
+        self.store().shows_frames()
     }
 
     pub fn set_catalog(&self, actions: Vec<PluginAction>) {

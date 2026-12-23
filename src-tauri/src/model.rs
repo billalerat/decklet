@@ -285,6 +285,9 @@ pub struct Settings {
     /// Shows the profile of the program being used.
     #[serde(default = "yes")]
     pub auto_profile: bool,
+    /// Images per second, under the clock of the deck.
+    #[serde(default)]
+    pub shows_frames: bool,
 }
 
 fn yes() -> bool {
@@ -477,6 +480,15 @@ pub enum Event {
     Displays { displays: Vec<Display> },
     Plugins { plugins: Vec<PluginInfo> },
     Discord { discord: DiscordState },
+    Frames { frames: Option<FrameRate> },
+}
+
+/// Under the clock of the deck. Nothing in it: no game in front.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct FrameRate {
+    pub rate: Option<u16>,
+    /// Of the slowest hundredth of the images.
+    pub low: Option<u16>,
 }
 
 /// An action offered by a plugin.
@@ -640,6 +652,8 @@ pub struct Presentation {
     pub actions: Vec<PluginAction>,
     pub displays: Vec<Display>,
     pub plugins: Vec<PluginInfo>,
+    /// None: not wanted.
+    pub frames: Option<FrameRate>,
 }
 
 /// What a deck sends to the core.

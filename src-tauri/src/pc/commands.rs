@@ -56,7 +56,15 @@ pub async fn get_sensors(core: State<'_, Arc<Core>>) -> Reply<SensorChoices> {
 /// Windows asks the user for the rights of an administrator.
 #[tauri::command]
 pub async fn set_processor_access(core: State<'_, Arc<Core>>, enabled: bool) -> Reply {
-    core.pc().set_processor_access(enabled).await
+    core.pc().set_processor_access(enabled).await?;
+    if !enabled {
+        // They come from the same program.
+        core.edit_settings(|settings| settings.shows_frames = false);
+    }
+    if enabled && core.pc().processor_access().await? != Access::Ready {
+        return Err("PawnIO ne peut pas lire ce processeur.".into());
+    }
+    Ok(())
 }
 
 #[tauri::command]

@@ -1,14 +1,15 @@
 import { createContext, useCallback, useContext, useState } from 'react';
 import { BUILTIN_ACTIONS, type PluginAction } from '@shared/actions';
-import type { DeckEvent, Display, PluginInfo, Presentation } from '@shared/protocol';
+import type { DeckEvent, Display, FrameRate, PluginInfo, Presentation } from '@shared/protocol';
 
 interface PresentationState {
   actions: PluginAction[];
   displays: ReadonlyMap<string, Display>;
   plugins: PluginInfo[];
+  frames: FrameRate | null;
 }
 
-const EMPTY: PresentationState = { actions: [], displays: new Map(), plugins: [] };
+const EMPTY: PresentationState = { actions: [], displays: new Map(), plugins: [], frames: null };
 
 export const PresentationContext = createContext<PresentationState>(EMPTY);
 
@@ -25,13 +26,14 @@ export function usePresentationState() {
   const receive = useCallback((event: DeckEvent) => {
     if (event.type === 'catalog') setPresentation((current) => ({ ...current, actions: event.actions }));
     if (event.type === 'plugins') setPresentation((current) => ({ ...current, plugins: event.plugins }));
+    if (event.type === 'frames') setPresentation((current) => ({ ...current, frames: event.frames }));
     if (event.type === 'displays') {
       setPresentation((current) => ({ ...current, displays: merge(current.displays, event.displays) }));
     }
   }, []);
 
-  const reset = useCallback(({ actions, displays, plugins }: Presentation) => {
-    setPresentation({ actions, plugins, displays: merge(new Map(), displays) });
+  const reset = useCallback(({ actions, displays, plugins, frames }: Presentation) => {
+    setPresentation({ actions, plugins, frames, displays: merge(new Map(), displays) });
   }, []);
 
   return { presentation, receive, reset };

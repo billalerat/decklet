@@ -82,6 +82,15 @@ export interface Presentation {
   actions: PluginAction[];
   displays: Display[];
   plugins: PluginInfo[];
+  /** Null: not wanted. */
+  frames: FrameRate | null;
+}
+
+/** Images per second, under the clock of the deck. Null numbers: no game in front. */
+export interface FrameRate {
+  rate: number | null;
+  /** Of the slowest hundredth of the images. */
+  low: number | null;
 }
 
 export interface Named {
@@ -124,7 +133,8 @@ export type DeckEvent =
   | { type: 'catalog'; actions: PluginAction[] }
   | { type: 'displays'; displays: Display[] }
   | { type: 'plugins'; plugins: PluginInfo[] }
-  | { type: 'discord'; discord: DiscordState };
+  | { type: 'discord'; discord: DiscordState }
+  | { type: 'frames'; frames: FrameRate | null };
 
 /** Virtual deck -> core. */
 export type DeckInput =
@@ -160,13 +170,15 @@ export interface Preferences {
   keepRunning: boolean;
   /** Shows the profile of the program being used. */
   autoProfile: boolean;
+  /** Images per second, under the clock of the deck. */
+  showsFrames: boolean;
   /** Null when this copy of Decklet cannot start with Windows. */
   startsWithWindows: boolean | null;
 }
 
 export type PreferenceChange =
   | { type: 'deckScreen'; value: string | null }
-  | { type: 'keepRunning' | 'startsWithWindows' | 'autoProfile'; value: boolean };
+  | { type: 'keepRunning' | 'startsWithWindows' | 'autoProfile' | 'showsFrames'; value: boolean };
 
 export type IconSource = 'all' | 'lines' | 'logos' | 'packs';
 

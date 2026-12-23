@@ -120,6 +120,16 @@ impl Machine for FakePc {
         Ok(())
     }
 
+    fn can_count_images(&self) -> bool {
+        self.lock().reads_processor
+    }
+
+    fn images(&self) -> FrameRate {
+        // The only game of the tests.
+        let is_playing = self.programs(false).is_some_and(|(front, _)| front.eq_ignore_ascii_case("jeu.exe"));
+        if is_playing { FrameRate { rate: Some(143), low: Some(98) } } else { FrameRate::default() }
+    }
+
     fn chime(&self) {
         log::info!("chime");
     }

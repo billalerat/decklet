@@ -25,6 +25,8 @@ pub struct Preferences {
     keep_running: bool,
     /// Shows the profile of the program being used.
     auto_profile: bool,
+    /// Images per second, under the clock of the deck.
+    shows_frames: bool,
     /// None when this copy of Decklet has its own data folder, and must not start with Windows.
     starts_with_windows: Option<bool>,
 }
@@ -36,6 +38,7 @@ pub enum PreferenceChange {
     DeckScreen(Option<String>),
     KeepRunning(bool),
     AutoProfile(bool),
+    ShowsFrames(bool),
     StartsWithWindows(bool),
 }
 
@@ -62,6 +65,13 @@ pub async fn change_preference(
         }
         PreferenceChange::KeepRunning(value) => core.edit_settings(|settings| settings.keep_running = value),
         PreferenceChange::AutoProfile(value) => core.edit_settings(|settings| settings.auto_profile = value),
+        PreferenceChange::ShowsFrames(value) => {
+            // Windows asks the user, the first time and after an update of the counter.
+            if value && !core.pc().can_count_images().await? {
+                core.pc().set_processor_access(true).await?;
+            }
+            core.edit_settings(|settings| settings.shows_frames = value);
+        }
         PreferenceChange::StartsWithWindows(value) => startup(value)?,
     }
     Ok(describe(&core))
@@ -91,6 +101,7 @@ fn describe(core: &Core) -> Preferences {
         is_deck_open: deck.is_open,
         keep_running: core.keeps_running(),
         auto_profile: core.has_auto_profile(),
+        shows_frames: core.shows_frames(),
         starts_with_windows: starts_with_windows(),
     }
 }

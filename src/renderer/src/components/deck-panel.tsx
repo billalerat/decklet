@@ -1,6 +1,7 @@
 import { CornerUpLeft, Layers } from 'lucide-react';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { InkImage } from './ink-image';
+import { usePresentation } from './use-presentation';
 import { layout, type Grid, type Page, type Position, type Key } from '@shared/model';
 
 /** The dark case of the deck. Everything in it is measured from its own size. */
@@ -56,6 +57,7 @@ export function Rail({ pages, active, hasProfiles, imageUrl, onShowPage, onShowP
   return (
     <nav className="rail" aria-label="Pages">
       <Clock />
+      <Frames />
       <div className="rail-pages">
         {parentId ? (
           <RailButton label="Fermer le dossier" onPress={() => onShowPage(parentId)}>
@@ -107,6 +109,19 @@ function RailButton({ label, isCurrent = false, onPress, children }: RailButtonP
     >
       <span>{children}</span>
     </button>
+  );
+}
+
+/** Images per second of the game in front, on the same screen as the time. */
+function Frames() {
+  const { frames } = usePresentation();
+  if (!frames) return null;
+  const { rate, low } = frames;
+  return (
+    <div className="rail-frames" data-idle={rate === null}>
+      <span aria-label="Images par seconde"><b>{rate ?? '–'}</b> FPS</span>
+      <span aria-label="1 % les plus lentes"><b>{low ?? '–'}</b> 1 % low</span>
+    </div>
   );
 }
 

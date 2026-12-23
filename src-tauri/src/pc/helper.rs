@@ -1,9 +1,10 @@
-//! The temperature and the power of the processor, without HWiNFO.
+//! What only an administrator may read: the temperature and the power of the processor, through the
+//! PawnIO driver, and the images per second of the games (`frames.rs`).
 //!
-//! Only administrators may talk to the PawnIO driver. Decklet stays an ordinary program: otherwise, every
-//! game it opens would be an administrator too. A copy of it, in "Program Files" where only
-//! administrators can write, runs as a task of Windows and does nothing but this. When Decklet asks, it
-//! reads a few registers and leaves two numbers in a memory that programs may read, and only it may write.
+//! Decklet stays an ordinary program: otherwise, every game it opens would be an administrator too. A copy
+//! of it, in "Program Files" where only administrators can write, runs as a task of Windows and does
+//! nothing but this. When Decklet asks, it leaves a few numbers in a memory that programs may read, and
+//! only it may write. When nobody asks, it sleeps.
 
 use std::{
     ffi::c_void,
@@ -19,7 +20,7 @@ use std::{
 
 use windows_sys::{
     Win32::{
-        Foundation::{CloseHandle, ERROR_CANCELLED, GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree, WAIT_OBJECT_0},
+        Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, ERROR_CANCELLED, GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree, WAIT_OBJECT_0, WAIT_TIMEOUT},
         Security::{Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW, SECURITY_ATTRIBUTES},
         Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW},
         System::{
@@ -27,7 +28,7 @@ use windows_sys::{
             LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW},
             Memory::{CreateFileMappingW, FILE_MAP_READ, FILE_MAP_WRITE, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, OpenFileMappingW, PAGE_READWRITE, UnmapViewOfFile},
             SystemInformation::GetTickCount64,
-            Threading::{CREATE_NO_WINDOW, CreateEventW, EVENT_MODIFY_STATE, GetExitCodeProcess, INFINITE, OpenEventW, SetEvent, WaitForSingleObject},
+            Threading::{CREATE_NO_WINDOW, CreateEventW, EVENT_MODIFY_STATE, GetExitCodeProcess, INFINITE, OpenEventW, SetEvent, WaitForMultipleObjects, WaitForSingleObject},
         },
         UI::{
             Shell::{FOLDERID_ProgramFiles, FOLDERID_System, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, SHGetKnownFolderPath, ShellExecuteExW},
@@ -38,14 +39,18 @@ use windows_sys::{
     s, w,
 };
 
-use super::readings::Access;
+use super::{
+    frames::{Listener, Rate},
+    readings::Access,
+};
 
 const TASK: &str = "Decklet capteurs";
 const PROGRAM: &str = "decklet-capteurs.exe";
 const MEMORY: &str = r"Global\DeckletProcessor";
 const ASK: &str = r"Global\DeckletProcessorAsk";
+const ASK_IMAGES: &str = r"Global\DeckletImagesAsk";
 /// To change with `Shared`: the copy in "Program Files" does not follow the updates of Decklet.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// Who may do what (SDDL): Windows and administrators everything, the users read the numbers…
 const MEMORY_RIGHTS: &str = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GR;;;AU)";
 /// …and ask for new ones, from any ordinary program (medium integrity).
@@ -87,6 +92,22 @@ struct Shared {
     values: AtomicU64,
     /// `GetTickCount64` when they were read.
     read_at: AtomicU64,
+    /* Since version 2. A program of version 1 leaves zeros here. */
+    /// 1 when PawnIO can read this processor.
+    has_processor: AtomicU32,
+    /// Odd while `images` changes.
+    round: AtomicU32,
+    images_at: AtomicU64,
+    /// The programs that show the most images.
+    images: [Images; 16],
+}
+
+#[repr(C)]
+struct Images {
+    process: AtomicU32,
+    /// Two `f32`. Not a number: not known yet.
+    per_second: AtomicU32,
+    low: AtomicU32,
 }
 
 /// Two readings are a second apart.
@@ -107,13 +128,28 @@ fn ask(name: &str) -> bool {
     }
 }
 
+/// The images per second of a program. Asks for the next ones at the same time.
+pub fn read_images(process: u32) -> Option<Rate> {
+    let shared = View::open(MEMORY)?;
+    ask(ASK_IMAGES);
+    shared.images_of(process, now())
+}
+
+/// Whether the installed program is recent enough.
+pub fn can_count_images() -> bool {
+    View::open(MEMORY).is_some_and(|shared| shared.version.load(Ordering::Relaxed) >= 2)
+}
+
 pub fn access() -> Access {
-    match View::open(MEMORY) {
-        Some(shared) if shared.version.load(Ordering::Relaxed) == VERSION => Access::Ready,
-        Some(_) => Access::Old,
-        None if !is_intel() => Access::Unsupported,
-        None if library().is_none_or(|library| !library.exists()) => Access::NoDriver,
-        None => Access::Off,
+    let shared = View::open(MEMORY);
+    let is_old = shared.as_ref().is_some_and(|shared| shared.version.load(Ordering::Relaxed) < VERSION);
+    let is_ready = shared.is_some_and(|shared| shared.has_processor.load(Ordering::Relaxed) == 1);
+    match () {
+        () if is_old => Access::Old,
+        () if is_ready => Access::Ready,
+        () if !is_intel() => Access::Unsupported,
+        () if library().is_none_or(|library| !library.exists()) => Access::NoDriver,
+        () => Access::Off,
     }
 }
 
@@ -147,8 +183,7 @@ pub fn change(enabled: bool) -> Result<(), String> {
     }
     match code as i32 {
         0 => Ok(()),
-        NO_DRIVER => Err("Le pilote PawnIO n’est pas installé.".into()),
-        NOT_READ => Err("PawnIO ne peut pas lire ce processeur.".into()),
+        NOT_READ => Err("Le programme de lecture ne démarre pas.".into()),
         NOT_COPIED => Err("Impossible de copier le programme dans « Program Files ».".into()),
         NO_TASK => Err("Windows a refusé la tâche planifiée.".into()),
         code => Err(format!("L’installation a échoué (code {code}).")),
@@ -168,8 +203,6 @@ fn is_intel() -> bool {
 /* ---------- The jobs of an administrator ---------- */
 
 fn install() -> Outcome {
-    // Checked first: nothing is left behind when it cannot work.
-    Chip::open()?.temperature().ok_or(NOT_READ)?;
     let decklet = std::env::current_exe().map_err(|_| NOT_COPIED)?;
     let home = home().ok_or(NOT_COPIED)?;
     tasks(&["/End", "/TN", TASK]);
@@ -232,18 +265,46 @@ fn serve(decklet: &Path) -> Outcome {
     if !decklet.exists() {
         return clean(); // not `remove`, which would stop this very program first
     }
-    let mut chip = Chip::open()?;
+    // Without PawnIO, or with another processor, it still counts images.
+    let mut chip = Chip::open().ok().filter(|chip| chip.temperature().is_some());
+    let mut listener = None;
     let shared = View::create(MEMORY, MEMORY_RIGHTS).ok_or(NOT_READ)?;
-    let question = create_question(ASK).ok_or(NOT_READ)?;
-    shared.magic.store(MAGIC, Ordering::Relaxed);
+    let questions = [create_question(ASK).ok_or(NOT_READ)?, create_question(ASK_IMAGES).ok_or(NOT_READ)?];
+    shared.has_processor.store(chip.is_some().into(), Ordering::Relaxed);
     shared.version.store(VERSION, Ordering::Relaxed);
-    // Nothing is read while nobody asks.
-    // SAFETY: created above, and closed after the loop.
-    while unsafe { WaitForSingleObject(question.0, INFINITE) } == WAIT_OBJECT_0 {
-        shared.store(chip.temperature(), chip.power(), now());
+    shared.magic.store(MAGIC, Ordering::Release);
+
+    let mut asked_at = 0;
+    loop {
+        // Nothing is read while nobody asks.
+        let time = if listener.is_some() { LISTEN_FOR } else { INFINITE };
+        let handles = [questions[0].0, questions[1].0];
+        // SAFETY: both were created above, and are closed after the loop.
+        match unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, time) } {
+            WAIT_OBJECT_0 => {
+                let temperature = chip.as_ref().and_then(Chip::temperature);
+                shared.store(temperature, chip.as_mut().and_then(Chip::power), now());
+            }
+            IMAGES_ASKED => {
+                asked_at = now();
+                if listener.is_none() {
+                    listener = Listener::start().ok();
+                }
+                let rates = listener.as_ref().map(Listener::rates).unwrap_or_default();
+                shared.store_images(&rates, now());
+            }
+            WAIT_TIMEOUT => {}
+            _ => return Err(NOT_READ),
+        }
+        if now() - asked_at > LISTEN_FOR.into() {
+            listener = None;
+        }
     }
-    Err(NOT_READ)
 }
+
+const IMAGES_ASKED: u32 = WAIT_OBJECT_0 + 1;
+/// Milliseconds without a question before it stops listening to the games.
+const LISTEN_FOR: u32 = 10_000;
 
 fn create_question(name: &str) -> Option<Owned> {
     let rights = Rights::new(ASK_RIGHTS)?;
@@ -433,22 +494,32 @@ impl View {
     fn open(name: &str) -> Option<Self> {
         // SAFETY: the name ends with a zero.
         let mapping = unsafe { OpenFileMappingW(FILE_MAP_READ, 0, wide(name).as_ptr()) };
-        Self::map(mapping, FILE_MAP_READ).filter(|shared| shared.magic.load(Ordering::Relaxed) == MAGIC)
+        // 0: all of it. The memory of an older program is shorter, but always a whole page.
+        Self::map(mapping, FILE_MAP_READ, 0).filter(|shared| shared.magic.load(Ordering::Acquire) == MAGIC)
     }
 
     fn create(name: &str, rights: &str) -> Option<Self> {
         let rights = Rights::new(rights)?;
-        // SAFETY: the name ends with a zero, and the rights live until the end of the call. It starts with zeros.
-        let mapping = unsafe {
-            CreateFileMappingW(INVALID_HANDLE_VALUE, &rights.attributes(), PAGE_READWRITE, 0, size_of::<Shared>() as u32, wide(name).as_ptr())
-        };
-        Self::map(mapping, FILE_MAP_WRITE)
+        for _ in 0..40 {
+            // SAFETY: the name ends with a zero, and the rights live until the end of the call. It starts with zeros.
+            let (mapping, error) = unsafe {
+                let size = size_of::<Shared>() as u32;
+                (CreateFileMappingW(INVALID_HANDLE_VALUE, &rights.attributes(), PAGE_READWRITE, 0, size, wide(name).as_ptr()), GetLastError())
+            };
+            if error != ERROR_ALREADY_EXISTS {
+                return Self::map(mapping, FILE_MAP_WRITE, size_of::<Shared>());
+            }
+            // The one of the former program, which Decklet is looking at.
+            drop(Owned(mapping));
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        None
     }
 
-    fn map(mapping: HANDLE, how: u32) -> Option<Self> {
+    fn map(mapping: HANDLE, how: u32, size: usize) -> Option<Self> {
         let mapping = (!mapping.is_null()).then_some(Owned(mapping))?;
         // SAFETY: Windows refuses when the memory is smaller than what is asked for.
-        let address = unsafe { MapViewOfFile(mapping.0, how, 0, 0, size_of::<Shared>()) };
+        let address = unsafe { MapViewOfFile(mapping.0, how, 0, 0, size) };
         (!address.Value.is_null()).then_some(Self { address, _mapping: mapping })
     }
 }
@@ -457,7 +528,8 @@ impl std::ops::Deref for View {
     type Target = Shared;
 
     fn deref(&self) -> &Shared {
-        // SAFETY: large enough, aligned on a page, and made of numbers that both sides read and write whole.
+        const { assert!(size_of::<Shared>() <= 4096) };
+        // SAFETY: a page at least, and made of numbers that both sides read and write whole.
         // Decklet, which only reads, never calls `store`.
         unsafe { &*self.address.Value.cast() }
     }
@@ -475,6 +547,33 @@ impl Shared {
         let bits = |value: Option<f32>| u64::from(value.unwrap_or(f32::NAN).to_bits());
         self.values.store(bits(temperature) | bits(power) << 32, Ordering::Relaxed);
         self.read_at.store(at, Ordering::Release);
+    }
+
+    fn store_images(&self, rates: &[Rate], at: u64) {
+        self.round.fetch_add(1, Ordering::AcqRel);
+        for (index, place) in self.images.iter().enumerate() {
+            let rate = rates.get(index);
+            place.process.store(rate.map_or(0, |rate| rate.process), Ordering::Relaxed);
+            place.per_second.store(rate.map_or(f32::NAN, |rate| rate.per_second).to_bits(), Ordering::Relaxed);
+            place.low.store(rate.and_then(|rate| rate.low).unwrap_or(f32::NAN).to_bits(), Ordering::Relaxed);
+        }
+        self.images_at.store(at, Ordering::Relaxed);
+        self.round.fetch_add(1, Ordering::AcqRel);
+    }
+
+    fn images_of(&self, process: u32, now: u64) -> Option<Rate> {
+        let read = |number: &AtomicU32| f32::from_bits(number.load(Ordering::Relaxed));
+        for _ in 0..3 {
+            let round = self.round.load(Ordering::Acquire);
+            let at = self.images_at.load(Ordering::Relaxed);
+            let place = self.images.iter().find(|place| place.process.load(Ordering::Relaxed) == process);
+            let rate = place.map(|place| Rate { process, per_second: read(&place.per_second), low: Some(read(&place.low)).filter(|low| !low.is_nan()) });
+            if round.is_multiple_of(2) && self.round.load(Ordering::Acquire) == round {
+                return rate.filter(|_| at > 0 && process > 0 && now.saturating_sub(at) < TOO_OLD);
+            }
+            std::thread::yield_now();
+        }
+        None
     }
 
     fn latest(&self, now: u64) -> Option<(f32, f32)> {
@@ -524,6 +623,14 @@ mod tests {
         assert!(!is_asked());
         assert!(ask(&format!("{name}Ask")) && is_asked());
         assert!(!is_asked(), "once");
+
+        assert_eq!(read.images_of(7, 100), None);
+        let rate = |process, low| Rate { process, per_second: 143.6, low };
+        written.store_images(&[rate(7, Some(98.0)), rate(8, None)], 100);
+        assert_eq!((read.images_of(7, 200), read.images_of(8, 200)), (Some(rate(7, Some(98.0))), Some(rate(8, None))));
+        assert_eq!((read.images_of(9, 200), read.images_of(0, 200), read.images_of(7, 9000)), (None, None, None));
+        written.store_images(&[], 300);
+        assert_eq!(read.images_of(7, 300), None, "the game was closed");
     }
 
     #[test]

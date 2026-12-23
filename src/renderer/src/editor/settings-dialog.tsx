@@ -33,7 +33,7 @@ export function SettingsDialog({ preferences, onChange, onOpenLan, onClose, onEr
       return api.getPreferences().then(onChange);
     });
   /** The box answers at once, and goes back if the app refuses. */
-  const toggle = (type: 'keepRunning' | 'startsWithWindows' | 'autoProfile') => (value: boolean) => {
+  const toggle = (type: 'keepRunning' | 'startsWithWindows' | 'autoProfile' | 'showsFrames') => (value: boolean) => {
     if (preferences) onChange({ ...preferences, [type]: value });
     void change({ type, value });
   };
@@ -87,6 +87,13 @@ export function SettingsDialog({ preferences, onChange, onOpenLan, onClose, onEr
           checked={preferences?.autoProfile ?? false}
           disabled={!preferences}
           onChange={toggle('autoProfile')}
+        />
+        <Toggle
+          label="Images par seconde sous l’heure"
+          detail="FPS et « 1 % low » du jeu au premier plan, sur toutes les pages. Windows peut demander ton accord la première fois."
+          checked={preferences?.showsFrames ?? false}
+          disabled={!preferences}
+          onChange={toggle('showsFrames')}
         />
         {preferences?.startsWithWindows !== null && (
           <Toggle

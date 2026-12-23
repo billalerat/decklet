@@ -29,7 +29,7 @@ pub enum Sharing {
     All,
 }
 
-/// Whether Decklet reads the temperature and the power of the processor by itself: see `processor.rs`.
+/// Whether Decklet reads the temperature and the power of the processor by itself: see `helper.rs`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Access {

@@ -12,9 +12,11 @@ mod hwinfo;
 mod sensors;
 pub mod commands;
 pub mod keys;
-mod monitor;
 #[cfg(windows)]
-pub mod processor;
+mod frames;
+#[cfg(windows)]
+pub mod helper;
+mod monitor;
 mod readings;
 
 use std::{
@@ -28,7 +30,11 @@ use base64::{Engine, prelude::BASE64_STANDARD};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, broadcast::error::RecvError};
 
-use crate::{core::Core, model::Event, store::ConfigFiles};
+use crate::{
+    core::Core,
+    model::{Event, FrameRate},
+    store::ConfigFiles,
+};
 use readings::{Access, Sensors};
 
 const LEVELS_EVERY: Duration = Duration::from_millis(400);
@@ -146,6 +152,9 @@ trait Machine: Send + Sync {
     /// Whether the temperature of the processor can be read without another program.
     fn processor_access(&self) -> Access;
     fn set_processor_access(&self, enabled: bool) -> Result<()>;
+    fn can_count_images(&self) -> bool;
+    /// Those of the program in front.
+    fn images(&self) -> FrameRate;
     /// File name of the program in front, and of those that have a window when `with_open` is true.
     /// None while Decklet itself is in front.
     fn programs(&self, with_open: bool) -> Option<(String, Vec<String>)>;
@@ -286,6 +295,10 @@ impl Pc {
         self.run(|machine| Ok(machine.processor_access())).await
     }
 
+    pub async fn can_count_images(&self) -> Result<bool, String> {
+        self.run(|machine| Ok(machine.can_count_images())).await
+    }
+
     pub async fn set_processor_access(&self, enabled: bool) -> Result<(), String> {
         self.run(move |machine| machine.set_processor_access(enabled)).await?;
         self.look[SENSORS].notify_one();
@@ -390,11 +403,22 @@ impl Machine for WindowsPc {
     }
 
     fn processor_access(&self) -> Access {
-        processor::access()
+        helper::access()
     }
 
     fn set_processor_access(&self, enabled: bool) -> Result<()> {
-        processor::change(enabled).map_err(anyhow::Error::msg)
+        helper::change(enabled).map_err(anyhow::Error::msg)
+    }
+
+    fn can_count_images(&self) -> bool {
+        helper::can_count_images()
+    }
+
+    fn images(&self) -> FrameRate {
+        let whole = |value: f32| value.round() as u16;
+        // Asked even without a game: the count must be ready when it comes.
+        let rate = helper::read_images(crate::windows_list::front_process().unwrap_or(0));
+        rate.map_or_else(FrameRate::default, |rate| FrameRate { rate: Some(whole(rate.per_second)), low: rate.low.map(whole) })
     }
 
     fn programs(&self, with_open: bool) -> Option<(String, Vec<String>)> {
@@ -444,6 +468,12 @@ impl Machine for NoPc {
     fn set_processor_access(&self, _: bool) -> Result<()> {
         anyhow::bail!("Disponible sous Windows seulement.")
     }
+    fn can_count_images(&self) -> bool {
+        false
+    }
+    fn images(&self) -> FrameRate {
+        FrameRate::default()
+    }
     fn programs(&self, _: bool) -> Option<(String, Vec<String>)> {
         None
     }
@@ -467,6 +497,22 @@ pub fn start(core: &Arc<Core>) {
     tokio::spawn(watch(Arc::clone(core), LEVELS, LEVELS_EVERY));
     tokio::spawn(watch(Arc::clone(core), PLAYERS, PLAYERS_EVERY));
     tokio::spawn(watch(Arc::clone(core), SENSORS, SENSORS_EVERY));
+    tokio::spawn(watch_images(Arc::clone(core)));
+}
+
+/// The images per second, under the clock of the deck.
+async fn watch_images(core: Arc<Core>) {
+    let mut timer = tokio::time::interval(SENSORS_EVERY);
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        timer.tick().await;
+        let shown = if core.shows_frames() {
+            core.pc().run(|machine| Ok(machine.can_count_images().then(|| machine.images()))).await.unwrap_or_default()
+        } else {
+            None
+        };
+        core.show_frames(shown);
+    }
 }
 
 async fn watch(core: Arc<Core>, what: usize, every: Duration) {
