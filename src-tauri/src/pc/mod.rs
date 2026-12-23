@@ -67,9 +67,9 @@ pub struct Levels {
     pub apps: HashMap<String, Level>,
     /// File name of the program in front, in lower case.
     pub front: Option<String>,
-    /// Ids of the devices in use.
-    pub output: String,
-    pub input: String,
+    /// The devices in use.
+    pub output: Choice,
+    pub input: Choice,
 }
 
 impl Levels {
@@ -98,7 +98,7 @@ pub enum Side {
     Input,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Choice {
     pub id: String,
@@ -237,11 +237,12 @@ impl Pc {
         self.run(move |machine| machine.devices(side)).await
     }
 
+    /// Its id.
     pub async fn current_device(&self, side: Side) -> Result<String, String> {
         let levels = self.run(|machine| machine.levels()).await?;
         Ok(match side {
-            Side::Output => levels.output,
-            Side::Input => levels.input,
+            Side::Output => levels.output.id,
+            Side::Input => levels.input.id,
         })
     }
 
@@ -284,6 +285,26 @@ impl Pc {
         self.look[PLAYERS].notify_one();
         Ok(())
     }
+}
+
+/// The name of a device without the number Windows gives it: "Haut-parleurs (4- Fosi Audio C3)".
+fn without_number(name: &str) -> String {
+    match name.split_once(" (").and_then(|(kind, device)| Some((kind, device.split_once("- ")?))) {
+        Some((kind, (number, device))) if number.parse::<u32>().is_ok() => format!("{kind} ({device}"),
+        _ => name.to_owned(),
+    }
+}
+
+/// Windows takes a USB device for a new one, with another id and another number, as soon as it changes
+/// socket or mode (UAC 1 and UAC 2). Only its name tells that it is the same.
+pub fn is_same_device(name: &str, other: &str) -> bool {
+    !name.is_empty() && without_number(name) == without_number(other)
+}
+
+/// The device a key was set for, even under a new id.
+pub fn find_device<'a, T>(devices: &'a [T], read: impl Fn(&T) -> (&str, &str), id: &str, name: &str) -> Option<&'a T> {
+    let by_id = devices.iter().find(|device| read(device).0 == id);
+    by_id.or_else(|| devices.iter().find(|device| is_same_device(name, read(device).1)))
 }
 
 /// The chosen player, or the one Windows puts first.

@@ -7,6 +7,7 @@ use crate::{
         discord::{Side, target},
     },
     model::{Display, Key, Light},
+    pc::find_device,
 };
 
 pub fn display(key: &Key, state: &DiscordState) -> Display {
@@ -36,7 +37,8 @@ pub fn display(key: &Key, state: &DiscordState) -> Display {
         builtin::DISCORD_VOLUME => look(audio.1, Light::Off, none(), format!("{:.0} %", audio.0.volume)),
         builtin::DISCORD_DEVICE => {
             let id = text("deviceId");
-            let is_used = is_connected && !id.is_empty() && audio.0.device_id == id;
+            let device = find_device(&audio.0.devices, |device| (&device.id, &device.name), &id, &text("deviceName"));
+            let is_used = is_connected && !id.is_empty() && audio.0.device_id == device.map_or(id.as_str(), |device| &device.id);
             look(audio.1, lit(is_used), text("deviceName"), if is_used { "Utilisé".into() } else { none() })
         }
         builtin::DISCORD_CHANNEL if text("mode") == "leave" => look("phone-off", Light::Off, "Quitter".into(), none()),

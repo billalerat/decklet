@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ActionSettings } from '@shared/model';
-import type { DiscordSound, DiscordState, Named } from '@shared/protocol';
+import { findDevice, type DiscordSound, type DiscordState, type Named } from '@shared/protocol';
 import { api, errorMessage } from './api';
 import { DiscordDialog, DISCORD_STATUS } from './discord-dialog';
 import { Choice, Field } from './form';
@@ -150,7 +150,7 @@ function Form({ actionId, draft, discord, set, text, onError }: FormProps) {
         />
         <NamedSelect
           label="Périphérique"
-          value={text('deviceId', '')}
+          value={(text('deviceId', '') && findDevice(devices, text('deviceId', ''), text('deviceName', ''))?.id) || text('deviceId', '')}
           name={text('deviceName', '')}
           options={devices}
           onChange={({ id, name }) => set({ deviceId: id, deviceName: name })}

@@ -2,6 +2,8 @@
 
 use std::sync::{Mutex, PoisonError};
 
+use anyhow::Context as _;
+
 use super::*;
 
 pub struct FakePc(Mutex<Inside>);
@@ -23,11 +25,19 @@ impl Default for FakePc {
             microphone: Some(level(0.9)),
             apps,
             front: Some("jeu.exe".into()),
-            output: "speakers".into(),
-            input: "mic".into(),
+            output: choices(Side::Output).remove(0),
+            input: choices(Side::Input).remove(0),
         };
         Self(Mutex::new(Inside { levels, track: 0, is_playing: true }))
     }
+}
+
+fn choices(side: Side) -> Vec<Choice> {
+    let list: &[(&str, &str)] = match side {
+        Side::Output => &[("speakers", "Haut-parleurs (4- Petit ampli)"), ("headset", "Casque (Sans fil)")],
+        Side::Input => &[("mic", "Micro (Studio)")],
+    };
+    list.iter().map(|(id, name)| Choice { id: (*id).into(), name: (*name).into() }).collect()
 }
 
 impl FakePc {
@@ -59,15 +69,11 @@ impl Machine for FakePc {
     }
 
     fn devices(&self, side: Side) -> Result<Vec<Choice>> {
-        let list: &[(&str, &str)] = match side {
-            Side::Output => &[("speakers", "Haut-parleurs (Petit ampli)"), ("headset", "Casque (Sans fil)")],
-            Side::Input => &[("mic", "Micro (Studio)")],
-        };
-        Ok(list.iter().map(|(id, name)| Choice { id: (*id).into(), name: (*name).into() }).collect())
+        Ok(choices(side))
     }
 
     fn use_device(&self, id: &str) -> Result<()> {
-        self.lock().levels.output = id.into();
+        self.lock().levels.output = choices(Side::Output).into_iter().find(|device| device.id == id).context("Ce périphérique audio n’est pas branché.")?;
         Ok(())
     }
 

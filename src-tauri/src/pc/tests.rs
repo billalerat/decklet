@@ -70,6 +70,10 @@ impl Bench {
     async fn press(&self, column: u8) -> String {
         self.core.run_key(self.page, Position { column, row: 0 }).await.unwrap()
     }
+
+    async fn refused(&self, column: u8) -> String {
+        self.core.run_key(self.page, Position { column, row: 0 }).await.unwrap_err()
+    }
 }
 
 fn channel(display: &crate::model::Display, index: usize) -> (f32, bool, bool) {
@@ -116,6 +120,28 @@ async fn volume_keys_change_by_steps() {
     bench.until(2, "second device", |display| display.title == "Sans fil" && display.symbol == Some("headphones")).await;
     bench.press(2).await;
     bench.until(2, "back", |display| display.title == "Petit ampli").await;
+}
+
+#[tokio::test]
+async fn follows_a_device_that_changes_its_id() {
+    // Its mode changed since the keys were made: another id, another number.
+    let old = |name| json!({ "deviceId": "gone", "deviceName": name });
+    let bench = bench(&[
+        (AUDIO_DEVICE, json!({ "deviceId": "gone", "deviceName": "Haut-parleurs (2- Petit ampli)", "otherId": "headset", "otherName": "Casque (Sans fil)" })),
+        (AUDIO_DEVICE, old("Haut-parleurs (Petit ampli)")),
+        (AUDIO_DEVICE, old("Haut-parleurs (Autre)")),
+        (AUDIO_DEVICE, json!({ "deviceId": "speakers", "deviceName": "Haut-parleurs (4- Petit ampli)", "otherId": "gone", "otherName": "Casque (Autre)" })),
+        (AUDIO_DEVICE, json!({ "deviceId": "gone", "deviceName": "Haut-parleurs (2- Petit ampli)", "otherId": "speakers", "otherName": "Haut-parleurs (4- Petit ampli)" })),
+    ])
+    .await;
+    bench.until(0, "same device", |display| display.title == "Petit ampli" && display.status == "Utilisé").await;
+    assert_eq!(bench.press(0).await, "Sans fil est utilisé.");
+    bench.until(0, "other device", |display| display.title == "Sans fil").await;
+    assert_eq!(bench.press(0).await, "Petit ampli est utilisé.");
+    assert_eq!(bench.press(1).await, "Petit ampli est utilisé.");
+    assert_eq!(bench.refused(2).await, "Autre n’est pas branché.");
+    assert_eq!(bench.refused(3).await, "Autre n’est pas branché.");
+    assert_eq!(bench.press(4).await, "Petit ampli est utilisé.", "both names are the same device");
 }
 
 #[tokio::test]

@@ -447,7 +447,17 @@ const scenarios = {
     await place('3,1', 'Commande de musique');
     await editor.getByRole('button', { name: 'Suivant', exact: true }).click();
     await place('4,1', 'Sortie audio');
-    await editor.getByRole('combobox', { name: /^Sortie/ }).selectOption({ label: 'Haut-parleurs (Petit ampli)' });
+    // Set before Windows gave this device another id and another number.
+    await editor.evaluate(async () => {
+      const call = (name, args) => window.__TAURI_INTERNALS__.invoke(name, args);
+      const settings = { side: 'output', deviceId: 'gone', deviceName: 'Haut-parleurs (2- Petit ampli)', otherId: '', otherName: '' };
+      await call('dispatch', { command: { type: 'key.update', pageId: (await call('get_state')).activePageId, position: '4,1', patch: { settings } } });
+    });
+    await cell(editor, '4,1').getByText('Utilisé').waitFor();
+    await cell(editor, '3,1').click();
+    await cell(editor, '4,1').click();
+    const output = editor.getByRole('combobox', { name: /^Sortie/ });
+    await until('same device in the form', async () => (await output.evaluate((select) => select.selectedOptions[0].textContent)) === 'Haut-parleurs (4- Petit ampli)');
     await editor.getByLabel('Revenir à').selectOption({ label: 'Casque (Sans fil)' });
     await cell(editor, '4,1').getByText('Petit ampli').waitFor();
     const deck = await openDeck();

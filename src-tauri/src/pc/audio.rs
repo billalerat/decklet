@@ -38,10 +38,10 @@ pub fn levels() -> Result<Levels> {
     for side in [Side::Output, Side::Input] {
         // SAFETY: plain calls on objects this function owns.
         let Ok(device) = (unsafe { enumerator.GetDefaultAudioEndpoint(flow(side), eMultimedia) }) else { continue };
-        let (level, id) = (endpoint(&device).and_then(|volume| read_endpoint(&volume)).ok(), device_id(&device)?);
+        let (level, device) = (endpoint(&device).and_then(|volume| read_endpoint(&volume)).ok(), describe(&device)?);
         match side {
-            Side::Output => (levels.master, levels.output) = (level, id),
-            Side::Input => (levels.microphone, levels.input) = (level, id),
+            Side::Output => (levels.master, levels.output) = (level, device),
+            Side::Input => (levels.microphone, levels.input) = (level, device),
         }
     }
     for (_, app, volume) in sessions(&enumerator)? {
@@ -149,14 +149,14 @@ pub fn devices(side: Side) -> Result<Vec<Choice>> {
     // SAFETY: plain calls on objects this function owns.
     unsafe {
         let devices = enumerator.EnumAudioEndpoints(flow(side), DEVICE_STATE_ACTIVE)?;
-        (0..devices.GetCount()?)
-            .map(|index| {
-                let device = devices.Item(index)?;
-                let name = device.OpenPropertyStore(STGM_READ)?.GetValue(&PKEY_Device_FriendlyName)?.to_string();
-                Ok(Choice { id: device_id(&device)?, name })
-            })
-            .collect()
+        (0..devices.GetCount()?).map(|index| describe(&devices.Item(index)?)).collect()
     }
+}
+
+fn describe(device: &IMMDevice) -> Result<Choice> {
+    // SAFETY: plain calls on an object that lives during the call.
+    let name = unsafe { device.OpenPropertyStore(STGM_READ)?.GetValue(&PKEY_Device_FriendlyName)? }.to_string();
+    Ok(Choice { id: device_id(device)?, name })
 }
 
 fn device_id(device: &IMMDevice) -> Result<String> {
@@ -253,7 +253,7 @@ mod tests {
     fn describes_the_sound_of_this_pc() {
         let levels = levels().unwrap();
         let outputs = devices(Side::Output).unwrap();
-        assert!(levels.output.is_empty() || outputs.iter().any(|device| device.id == levels.output && !device.name.is_empty()));
+        assert!(levels.output.id.is_empty() || outputs.contains(&levels.output));
         assert!(levels.master.is_none_or(|level| (0.0..=1.0).contains(&level.volume)));
         assert!(sound_apps().unwrap().iter().all(|app| !app.name.is_empty() && levels.apps.contains_key(&app.id.to_lowercase())));
         assert!(use_device("nothing").is_err());
@@ -264,8 +264,8 @@ mod tests {
     fn the_default_device_can_be_set() {
         // The one already in use: nothing changes for the user.
         let output = levels().unwrap().output;
-        if !output.is_empty() {
-            use_device(&output).unwrap();
+        if !output.id.is_empty() {
+            use_device(&output.id).unwrap();
             assert_eq!(levels().unwrap().output, output);
         }
     }

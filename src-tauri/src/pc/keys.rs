@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{Level, LevelChange, MediaCommand, Pc, Side, State, Target, choose};
+use super::{Level, LevelChange, MediaCommand, Pc, Side, State, Target, choose, find_device, is_same_device};
 use crate::{
     actions::{ActionResult, builtin},
     core::Core,
@@ -222,8 +222,10 @@ fn device(settings: &DeviceSettings, state: &State) -> Display {
         Side::Output => &state.levels.output,
         Side::Input => &state.levels.input,
     };
-    let is_other = !settings.other_id.is_empty() && *current == settings.other_id;
-    let is_first = !settings.device_id.is_empty() && *current == settings.device_id;
+    let is_exact = [&settings.device_id, &settings.other_id].contains(&&current.id);
+    let is_used = |id: &str, name: &str| !id.is_empty() && (current.id == id || !is_exact && is_same_device(name, &current.name));
+    let is_first = is_used(&settings.device_id, &settings.device_name);
+    let is_other = !is_first && is_used(&settings.other_id, &settings.other_name);
     let name = if is_other { &settings.other_name } else { &settings.device_name };
     let has_two = !settings.other_id.is_empty();
     Display {
@@ -319,14 +321,21 @@ pub async fn change_device(pc: &Pc, settings: DeviceSettings) -> ActionResult {
     if settings.device_id.is_empty() {
         return Err("Choisis un périphérique audio.".into());
     }
-    let is_first = pc.current_device(settings.side).await? == settings.device_id;
-    let (id, name) = if is_first && !settings.other_id.is_empty() {
-        (settings.other_id, settings.other_name)
-    } else {
-        (settings.device_id, settings.device_name)
+    let (devices, current) = (pc.devices(settings.side).await?, pc.current_device(settings.side).await?);
+    let find = |id: &str, name: &str| find_device(&devices, |device| (&device.id, &device.name), id, name);
+    let first = find(&settings.device_id, &settings.device_name);
+    let has_two = !settings.other_id.is_empty();
+    let other = if has_two { find(&settings.other_id, &settings.other_name) } else { None };
+
+    let next = [first, other].into_iter().flatten().find(|device| device.id != current);
+    let missing = if first.is_none() { Some(&settings.device_name) } else { other.is_none().then_some(&settings.other_name).filter(|_| has_two) };
+    let device = match (next, missing) {
+        (Some(device), _) => device,
+        (None, Some(name)) => return Err(format!("{} n’est pas branché.", short_device_name(name))),
+        (None, None) => first.ok_or("Ce périphérique n’est pas branché.")?,
     };
-    pc.use_device(&id).await?;
-    Ok(format!("{} est utilisé.", short_device_name(&name)))
+    pc.use_device(&device.id).await?;
+    Ok(format!("{} est utilisé.", short_device_name(&device.name)))
 }
 
 pub async fn control_player(pc: &Pc, settings: PlayerSettings) -> ActionResult {

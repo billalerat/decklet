@@ -113,7 +113,8 @@ La recherche comprend le français (« épée » trouve « sword ») grâce à `
 - **Curseurs de volume** : tout le PC, le micro, une application, ou celle au premier plan (le jeu en cours). Glisser règle
   le volume, toucher le nom coupe le son. Aussi pour un ami sur Discord (100 % au milieu), choisi ou le premier du salon.
 - **Sortie audio** : Windows n'a pas de fonction documentée pour en changer. `audio.rs` utilise celle dont se servent tous
-  les outils de ce genre, inchangée depuis Windows 7.
+  les outils de ce genre, inchangée depuis Windows 7. Un appareil USB qui change de prise ou de mode (UAC 1, UAC 2) reçoit
+  un autre identifiant et un autre numéro : `find_device` le retrouve par son nom.
 - **Musique en cours** : Apple Music, Spotify, navigateurs, tout ce qui se déclare à Windows.
 - **État du PC** : la température du processeur demande un pilote, Decklet ne l'affiche donc pas.
 

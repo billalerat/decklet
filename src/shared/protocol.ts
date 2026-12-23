@@ -163,6 +163,15 @@ export interface FoundIcon {
   pack: string | null;
 }
 
+/**
+ * The device a key was set for. Windows gives a USB device another id and another number, such as
+ * "(4- Fosi Audio C3)", when it changes socket or mode. Mirrors `find_device` in `pc/mod.rs`.
+ */
+export function findDevice(devices: readonly Named[], id: string, name: string): Named | undefined {
+  const plain = (text: string) => text.replace(/ \(\d+- /, ' (');
+  return devices.find((device) => device.id === id) ?? devices.find((device) => name && plain(device.name) === plain(name));
+}
+
 /** Mirrors `src-tauri/src/pc/commands.rs`. */
 export interface SoundChoices {
   outputs: Named[];

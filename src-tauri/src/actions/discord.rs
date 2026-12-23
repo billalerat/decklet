@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ActionResult;
-use crate::{discord::Discord, model::ActionSettings};
+use crate::{discord::Discord, model::ActionSettings, pc::find_device};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -82,6 +82,7 @@ pub struct VolumeSettings {
 pub struct DeviceSettings {
     target: Side,
     device_id: String,
+    device_name: String,
 }
 
 #[derive(Default, Deserialize)]
@@ -148,9 +149,9 @@ pub async fn device(discord: &Discord, settings: DeviceSettings) -> ActionResult
         Side::Input => &voice.input.devices,
         Side::Output => &voice.output.devices,
     };
-    let device = devices.iter().find(|device| device.id == settings.device_id);
+    let device = find_device(devices, |device| (&device.id, &device.name), &settings.device_id, &settings.device_name);
     let device = device.ok_or("Ce périphérique n’est pas branché.")?;
-    discord.set_voice(audio(settings.target, "device_id", settings.device_id.into())).await?;
+    discord.set_voice(audio(settings.target, "device_id", device.id.clone().into())).await?;
     Ok(format!("Périphérique : {}.", device.name))
 }
 

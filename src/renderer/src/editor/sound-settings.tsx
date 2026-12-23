@@ -1,7 +1,7 @@
 import { Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ActionSettings } from '@shared/model';
-import type { DiscordState, Named, SoundChoices } from '@shared/protocol';
+import { findDevice, type DiscordState, type Named, type SoundChoices } from '@shared/protocol';
 import { api, errorMessage } from './api';
 import { Choice, Field } from './form';
 
@@ -149,7 +149,8 @@ function DeviceForm({ settings, set, onError }: FormProps) {
   const side = text(settings, 'side', 'output');
   const devices = side === 'input' ? choices?.inputs : choices?.outputs;
   const select = (idName: string, deviceName: string, label: string, empty: string) => {
-    const id = text(settings, idName);
+    const saved = text(settings, idName);
+    const id = (saved && devices && findDevice(devices, saved, text(settings, deviceName))?.id) || saved;
     const isMissing = id && devices && !devices.some((device) => device.id === id);
     return (
       <Field label={label}>
@@ -176,7 +177,7 @@ function DeviceForm({ settings, set, onError }: FormProps) {
       />
       {select('deviceId', 'deviceName', side === 'input' ? 'Micro' : 'Sortie', 'Choisir…')}
       {select('otherId', 'otherName', 'Revenir à (facultatif)', 'Rien')}
-      <p className="text-xs leading-relaxed text-muted">Avec deux périphériques, chaque appui passe de l’un à l’autre.</p>
+      <p className="text-xs leading-relaxed text-muted">Avec deux périphériques, chaque appui passe de l’un à l’autre. Un appareil USB est reconnu même si Windows change son numéro.</p>
     </>
   );
 }
