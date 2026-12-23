@@ -11,7 +11,8 @@
   },
   "scripts": {
     "dev": "tauri dev",
-    "build": "tauri build",
+    "build": "tauri build && node scripts/clean.mjs 8",
+    "clean": "node scripts/clean.mjs",
     "dev:web": "vite",
     "build:web": "vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",

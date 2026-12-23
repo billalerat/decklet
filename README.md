@@ -20,6 +20,7 @@ Prérequis pour développer : Node 22+, Rust stable et, sous Windows, les outils
 | `npm install` | Installe les dépendances de l'interface |
 | `npm run dev` | Lance l'application avec rechargement à chaud |
 | `npm run build` | Compile l'application et son installateur |
+| `npm run clean` | Efface les fichiers de compilation, sauf les installateurs. `npm run build` le fait seul au-delà de 8 Go |
 | `npm run icons` | Met à jour le catalogue d'icônes libres (`library/icons.zip`) |
 | `npm run typecheck` | Vérifie les types de l'interface |
 | `npm test` | Tests du cœur Rust |
