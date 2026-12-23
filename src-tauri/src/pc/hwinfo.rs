@@ -114,7 +114,7 @@ fn parse(bytes: &[u8], now: i64) -> Option<Vec<Measure>> {
         let value = f64::from_le_bytes(line[284..292].try_into().ok()?) as f32;
         let unit = line.get(444..460).map(text).filter(|unit| !unit.is_empty()).unwrap_or_else(|| text(&line[268..284]));
         // Type 0: an empty line.
-        (number(line, 0)? != 0 && value.is_finite()).then(|| Measure { sensor, label: name(line, 140, 316), value, unit })
+        (number(line, 0)? != 0 && value.is_finite()).then(|| Measure { sensor, label: name(line, 140, 316), original: text(&line[12..140]), value, unit })
     };
     Some(lines(bytes, 32, 316)?.into_iter().filter_map(measure).collect())
 }
@@ -180,7 +180,7 @@ fn gather(values: &[(String, String)]) -> Vec<Measure> {
         let shown = get("Value", index)?;
         let end = shown.find(|letter: char| !letter.is_ascii_digit() && !matches!(letter, '.' | ',' | '-' | ' ')).unwrap_or(shown.len());
         let value = get("ValueRaw", index).unwrap_or(&shown[..end]).trim().replace(',', ".").parse().ok()?;
-        Some(Measure { sensor: get("Sensor", index)?.into(), label: get("Label", index)?.into(), value, unit: shown[end..].trim().into() })
+        Some(Measure { sensor: get("Sensor", index)?.into(), label: get("Label", index)?.into(), original: String::new(), value, unit: shown[end..].trim().into() })
     };
     indexes.into_iter().filter_map(measure).collect()
 }
@@ -222,7 +222,7 @@ mod tests {
 
     #[test]
     fn reads_the_shared_memory() {
-        let wanted = Measure { sensor: "CPU [#0]: Mon processeur".into(), label: "Température".into(), value: 57.0, unit: "°C".into() };
+        let wanted = Measure { sensor: "CPU [#0]: Mon processeur".into(), label: "Température".into(), original: "Original".into(), value: 57.0, unit: "°C".into() };
         assert_eq!(parse(&memory(100, 0, 0), 101), Some(vec![wanted.clone()]), "first version");
         assert_eq!(parse(&memory(100, 128, 144), 101), Some(vec![wanted]), "with UTF-8 names");
         assert_eq!(parse(&memory(100, 0, 0), 200), None, "HWiNFO was closed");

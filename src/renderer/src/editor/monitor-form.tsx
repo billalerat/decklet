@@ -121,10 +121,11 @@ function HwinfoHelp({ sharing }: { sharing: SensorChoices['hwinfo'] }) {
       <ul className="mt-1.5 flex list-disc flex-col gap-1.5 pl-4 text-muted">
         <li>
           <strong className="text-ink">Sans limite :</strong> dans la fenêtre des capteurs, clique sur la roue dentée, onglet « HWiNFO Gadget ».
-          Coche « Enable reporting to Gadget », puis « Report value in Gadget » pour chaque capteur voulu.
+          Active-le, puis coche chaque capteur voulu. Pour le tableau de bord, dans le bloc du processeur qui finit par « Enhanced » :
+          « CPU Entier » et « Consommation d’énergie totale » (« CPU Package » et « CPU Package Power » en anglais).
         </li>
         <li>
-          <strong className="text-ink">Tout d’un coup :</strong> dans les réglages, coche « Shared Memory Support ». La version gratuite l’arrête après 12 heures.
+          <strong className="text-ink">Tout d’un coup :</strong> dans les réglages, coche le partage de la mémoire (« Shared Memory Support »). La version gratuite l’arrête après 12 heures.
         </li>
       </ul>
     </details>

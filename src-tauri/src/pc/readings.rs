@@ -64,13 +64,15 @@ impl Sensors {
         self.hwinfo = sharing;
         let of_processor = |measure: &&Measure| measure.sensor.to_uppercase().starts_with("CPU [#");
         for (id, name, unit) in [("cpu.temp", "Température", "°C"), ("cpu.power", "Puissance", "W")] {
-            let measures: Vec<_> = found.iter().filter(of_processor).filter(|measure| measure.unit == unit).collect();
-            let whole = ["package", "tctl", "ppt"].iter().find_map(|word| measures.iter().find(|measure| measure.label.to_lowercase().contains(word)));
+            let mut measures: Vec<_> = found.iter().filter(of_processor).filter(|measure| measure.unit == unit && !measure.has(NOT_A_MEASURE)).collect();
+            // Intel says its temperature twice. This one does not jump.
+            measures.sort_by_key(|measure| !measure.sensor.contains("Enhanced"));
+            let whole = measures.iter().find(|measure| measure.has(WHOLE_CHIP));
             // Without a sensor for the whole chip, its hottest part.
             let value = whole.map(|measure| measure.value).or_else(|| (unit == "°C").then(|| measures.iter().map(|measure| measure.value).reduce(f32::max))?);
             self.add(id, ("Processeur", name, "CPU"), value, unit);
         }
-        for Measure { sensor, label, value, unit } in found {
+        for Measure { sensor, label, value, unit, .. } in found {
             // By name: the same key works with both ways of sharing.
             let base = format!("hwinfo/{sensor}/{label}");
             let same = self.readings.iter().filter(|reading| reading.id == base || reading.id.strip_prefix(&base).is_some_and(|end| end.starts_with('#'))).count();
@@ -80,13 +82,27 @@ impl Sensors {
     }
 }
 
+/// How HWiNFO names the whole processor, in English and in French.
+const WHOLE_CHIP: &[&str] = &["package", "tctl", "ppt", "entier", "totale"];
+/// Limits, and how far the temperature is from the highest one.
+const NOT_A_MEASURE: &[&str] = &["limit", "distance", "tjmax"];
+
 /// A line of HWiNFO.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Measure {
     pub sensor: String,
     pub label: String,
+    /// Before HWiNFO translated it, or the user renamed it. Empty when it is not said.
+    pub original: String,
     pub value: f32,
     pub unit: String,
+}
+
+impl Measure {
+    fn has(&self, words: &[&str]) -> bool {
+        let names = format!("{} {}", self.label, self.original).to_lowercase();
+        words.iter().any(|word| names.contains(word))
+    }
 }
 
 impl Reading {
@@ -109,7 +125,7 @@ pub fn write(value: f32, unit: &str) -> String {
         "MHz" if value >= 1000.0 => format!("{:.1} GHz", value / 1000.0),
         "MHz" => format!("{value:.0} MHz"),
         "RPM" => format!("{value:.0} tr/min"),
-        "Yes/No" => if value == 0.0 { "Non" } else { "Oui" }.into(),
+        "Yes/No" | "Oui/Non" => if value == 0.0 { "Non" } else { "Oui" }.into(),
         "s" => return duration(value),
         "B" => size(value, ""),
         "KB" => size(value * KILO, ""),
@@ -179,7 +195,7 @@ mod tests {
 
     #[test]
     fn finds_the_processor_in_hwinfo() {
-        let line = |sensor: &str, label: &str, value, unit: &str| Measure { sensor: sensor.into(), label: label.into(), value, unit: unit.into() };
+        let line = |sensor: &str, label: &str, value, unit: &str| Measure { sensor: sensor.into(), label: label.into(), original: String::new(), value, unit: unit.into() };
         let mut sensors = Sensors::default();
         sensors.add_hwinfo(
             vec![
@@ -195,8 +211,26 @@ mod tests {
         assert_eq!((sensors.value("cpu.temp"), sensors.value("cpu.power")), (Some(57.0), Some(50.0)));
         assert_eq!((sensors.value("hwinfo/GIGABYTE/Fan"), sensors.value("hwinfo/GIGABYTE/Fan#2")), (Some(900.0), Some(700.0)));
 
+        // The same processor, with HWiNFO in French.
+        let chip = "CPU [#0]: Intel Core i5-14600K";
+        let (dts, enhanced) = (format!("{chip}: DTS"), format!("{chip}: Enhanced"));
+        let mut french = Sensors::default();
+        french.add_hwinfo(
+            vec![
+                line(&dts, "Distance du cœur à TjMAX", 58.0, "°C"),
+                line(&dts, "CPU Entier", 50.0, "°C"),
+                line(&dts, "Cœur max", 50.0, "°C"),
+                line(&enhanced, "CPU Entier", 43.0, "°C"),
+                line(&enhanced, "Limite de puissance PL1 (Static)", 181.0, "W"),
+                line(&enhanced, "Consommation d'énergie totale du processeur", 48.9, "W"),
+                line(&enhanced, "IA Cores Consommation d'énergie", 47.4, "W"),
+            ],
+            Sharing::Some,
+        );
+        assert_eq!((french.value("cpu.temp"), french.value("cpu.power")), (Some(43.0), Some(48.9)));
+
         let mut without_whole = Sensors::default();
-        without_whole.add_hwinfo(vec![line("CPU [#0]: X", "Core 0", 50.0, "°C"), line("CPU [#0]: X", "Core 1", 55.0, "°C")], Sharing::Some);
+        without_whole.add_hwinfo(vec![line("CPU [#0]: X", "Core 0 Distance to TjMAX", 58.0, "°C"), line("CPU [#0]: X", "Core 0", 50.0, "°C"), line("CPU [#0]: X", "Core 1", 55.0, "°C")], Sharing::Some);
         assert_eq!(without_whole.value("cpu.temp"), Some(55.0));
     }
 }

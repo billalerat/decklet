@@ -140,7 +140,7 @@ impl Machine for FakePc {
         let turn = &mut self.lock().turn;
         *turn += 1;
         sensors.add("net.down", ("Réseau", "Réception", "Réception"), Some([0.2, 0.6, 3.1, 7.4, 5.0, 1.2, 0.4][*turn % 7] * 1024.0 * 1024.0), "B/s");
-        let line = |sensor: &str, label: &str, value, unit: &str| Measure { sensor: sensor.into(), label: label.into(), value, unit: unit.into() };
+        let line = |sensor: &str, label: &str, value, unit: &str| Measure { sensor: sensor.into(), label: label.into(), original: String::new(), value, unit: unit.into() };
         let chip = "CPU [#0]: Intel Core i5-14600K";
         let lines = vec![line(chip, "CPU Package", 57.0, "°C"), line(chip, "CPU Package Power", 92.0, "W"), line("Carte mère", "Ventilateur 1", 980.0, "RPM")];
         // The file named by `DECKLET_FAKE_HWINFO` says whether it shares.
