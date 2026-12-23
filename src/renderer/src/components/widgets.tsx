@@ -121,7 +121,7 @@ export function MonitorFace({ gauges, history, title }: MonitorProps) {
       <>
         <Graph values={history} />
         <span className="cap-lamp" />
-        <span className="monitor-number">{only.text}</span>
+        <span className="monitor-number" style={{ '--letters': only.text.length }}>{only.text}</span>
         <span className="cap-text"><span data-title className="cap-title">{title || only.name}</span></span>
       </>
     );
@@ -144,7 +144,7 @@ export function MonitorFace({ gauges, history, title }: MonitorProps) {
 }
 
 /** The newest value is on the right. */
-function Graph({ values }: { values: number[] }) {
+export function Graph({ values }: { values: number[] }) {
   if (values.length < 2) return null;
   const width = 40;
   const points = values.slice(-width - 1);

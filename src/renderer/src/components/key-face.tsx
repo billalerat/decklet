@@ -2,6 +2,7 @@ import { Check, TriangleAlert } from 'lucide-react';
 import { BUILTIN_ACTIONS } from '@shared/actions';
 import type { Grid, Key } from '@shared/model';
 import type { Outcome } from '@shared/protocol';
+import { BoardPanel } from './board';
 import { Glyph } from './glyph';
 import { InkImage } from './ink-image';
 import { useActionName, usePresentation } from './use-presentation';
@@ -44,6 +45,7 @@ export function KeyFace({ keyData, size = ONE_CELL, imageUrl, isPressed = false,
 
   const widget = display?.widget;
   if (widget?.kind === 'mixer') return <MixerPanel channels={widget.channels} size={size} />;
+  if (widget?.kind === 'board') return <BoardPanel board={widget} isPressed={isPressed} />;
   if (widget?.kind === 'player') return <PlayerPanel player={widget} size={size} isPressed={isPressed} outcome={outcome} />;
   if (widget?.kind === 'timer') {
     return (

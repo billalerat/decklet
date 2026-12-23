@@ -11,5 +11,7 @@ declare module 'react' {
     '--cap'?: string;
     '--shape'?: string;
     '--volume'?: number;
+    /** Of a text that must fit. */
+    '--letters'?: number;
   }
 }

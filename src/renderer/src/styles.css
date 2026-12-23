@@ -880,9 +880,11 @@
   .monitor-number {
     position: relative;
     margin: auto;
-    font-size: calc(27 * var(--k));
+    /* "34 %" fills the key, "1200 tr/min" fits too. */
+    font-size: calc(min(27, 150 / var(--letters)) * var(--k));
     font-weight: 620;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .monitor-graph {
     position: absolute;
@@ -892,6 +894,240 @@
     border-radius: inherit;
     fill: currentColor;
     opacity: 0.16;
+  }
+
+  /* ---------- The board: two meters with a needle, bars, a small screen ---------- */
+
+  .panel-board {
+    container-type: size;
+    background: #1c2022;
+  }
+  .board {
+    /* Everything follows the size of the panel, whatever its shape. */
+    --b: min(1cqw, 1.52cqh);
+    position: absolute;
+    inset: calc(1.1 * var(--b));
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1.9fr) minmax(0, 1fr);
+    gap: calc(1.1 * var(--b));
+    font-size: calc(2.15 * var(--b));
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+    text-align: left;
+  }
+  .panel-board[data-pressed='true'] .board {
+    filter: brightness(1.12);
+  }
+  .board-card {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: calc(1.3 * var(--b));
+    background: linear-gradient(#333a3d, #2a3033);
+    padding: calc(1.5 * var(--b)) calc(1.7 * var(--b));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.09),
+      0 calc(0.3 * var(--b)) calc(0.5 * var(--b)) rgb(0 0 0 / 0.45);
+  }
+  .board-chip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: calc(1 * var(--b));
+    justify-items: center;
+  }
+  .board-name {
+    display: flex;
+    justify-self: stretch;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.6em;
+    white-space: nowrap;
+  }
+  .board-name strong {
+    font-size: 1.15em;
+    font-weight: 700;
+  }
+  .board-name span {
+    overflow: hidden;
+    color: #a9afac;
+    text-overflow: ellipsis;
+  }
+  .meter {
+    container-type: inline-size;
+    position: relative;
+    align-self: center;
+    width: min(100%, 44.5 * var(--b));
+    aspect-ratio: 200 / 116;
+    border-radius: calc(0.9 * var(--b));
+    background: #ebe5d3;
+    box-shadow: 0 0 0 calc(0.35 * var(--b)) #15181a;
+  }
+  .meter svg {
+    display: block;
+    width: 100%;
+  }
+  .meter-arc {
+    fill: none;
+    stroke: #23282a;
+    stroke-width: 2;
+  }
+  .meter-mark {
+    stroke: #23282a;
+    stroke-width: 1.6;
+  }
+  .meter-red {
+    stroke: #c0321f;
+  }
+  .meter-arc.meter-red {
+    stroke-width: 5;
+  }
+  .meter-number {
+    fill: #23282a;
+    font-size: 10px;
+    font-weight: 650;
+    text-anchor: middle;
+  }
+  /* Turns around a point just under the dial, 61 % of its width below its top. */
+  .meter-needle {
+    position: absolute;
+    top: 15cqw;
+    left: 49.6cqw;
+    width: 0.8cqw;
+    height: 33cqw;
+    background: #b8281f;
+    transform-origin: 50% 46cqw;
+  }
+  /* On the deck only, and in a few steps: a fluid needle costs ten times more on a 240 Hz screen, during a game. */
+  .deck-page .meter-needle {
+    transition: transform 320ms steps(8);
+    will-change: transform;
+  }
+  .meter-cover {
+    display: grid;
+    position: absolute;
+    bottom: 0;
+    left: 27cqw;
+    place-items: end center;
+    width: 46cqw;
+    height: 16.5cqw;
+    padding-bottom: 1.6cqw;
+    border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+    background: #23282a;
+    color: #ebe5d3;
+    font-size: 9cqw;
+    font-weight: 640;
+    line-height: 1;
+  }
+  .board-values {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    justify-self: stretch;
+    padding-inline: calc(1.4 * var(--b));
+    white-space: nowrap;
+  }
+  .board-heat {
+    font-size: calc(7.6 * var(--b));
+    font-weight: 640;
+    letter-spacing: -0.03em;
+    line-height: 0.95;
+  }
+  .board-heat sup {
+    margin-left: 0.12em;
+    color: #a9afac;
+    font-size: 0.36em;
+    font-weight: 560;
+    letter-spacing: 0;
+    vertical-align: 1.05em;
+  }
+  .board-heat[data-hot='true'] {
+    color: #ff7a69;
+  }
+  .board-hint {
+    color: #a9afac;
+    font-size: 0.8em;
+  }
+  .board-details {
+    display: grid;
+    gap: calc(0.7 * var(--b));
+    font-size: 1.15em;
+    font-weight: 560;
+  }
+  .board-details > span {
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+  }
+  .board-details svg {
+    flex: none;
+    color: #59e38b;
+  }
+  .board-bars {
+    display: grid;
+    align-content: space-evenly;
+  }
+  .board-bars > span > span {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.6em;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .board-bars em {
+    color: #c9cdca;
+    font-style: normal;
+    font-weight: 500;
+  }
+  .board-bars i {
+    display: block;
+    height: calc(1.15 * var(--b));
+    margin-top: calc(0.5 * var(--b));
+    overflow: hidden;
+    border-radius: 99px;
+    background: #15181a;
+  }
+  .board-bars b {
+    display: block;
+    height: 100%;
+    background: #ddd7c5;
+    transform-origin: 0 0;
+  }
+  .board-bars [data-full='true'] b {
+    background: #ff7a69;
+  }
+  .board-screen {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-content: start;
+    gap: calc(0.6 * var(--b));
+    background: #14180f;
+    color: #dcebc6;
+    font-size: calc(2.4 * var(--b));
+    font-weight: 560;
+  }
+  .board-screen > span {
+    display: flex;
+    position: relative;
+    align-items: center;
+    gap: 0.3em;
+    white-space: nowrap;
+  }
+  .board-screen > span:nth-of-type(2) {
+    grid-row: 2;
+  }
+  .board-uptime {
+    grid-area: 1 / 2;
+    color: #9fae8b;
+    font-size: 0.84em;
+  }
+  .board-screen .monitor-graph {
+    inset: auto 0 0;
+    height: 62%;
+    fill: #59e38b;
+    opacity: 0.42;
   }
 
   /* ---------- The strip on the right: time, pages, profiles ---------- */
@@ -997,6 +1233,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .deck-page .meter-needle {
+    transition: none;
+  }
   .cap[data-ringing='true'] {
     --cap: #b8281f !important;
     animation: none;

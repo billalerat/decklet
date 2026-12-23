@@ -519,6 +519,7 @@ pub enum Widget {
     Timer { text: String, progress: f32, phase: TimerPhase },
     /// Bars, or one number with its last values.
     Monitor { gauges: Vec<Gauge>, history: Vec<u8> },
+    Board(Board),
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -550,6 +551,36 @@ pub struct Gauge {
     /// From 0 to 100. None when this PC does not say.
     pub value: Option<f32>,
     pub text: String,
+}
+
+/// The whole PC at a glance.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Board {
+    pub cpu: Chip,
+    pub gpu: Chip,
+    /// Memory, then disks.
+    pub bars: Vec<Gauge>,
+    pub traffic: Traffic,
+    pub uptime: String,
+    /// Only HWiNFO knows the temperature of the processor, and it does not share it.
+    pub needs_hwinfo: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Chip {
+    pub name: String,
+    pub load: Option<f32>,
+    pub temperature: Option<f32>,
+    /// Power, then frequency or memory.
+    pub details: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Traffic {
+    pub down: String,
+    pub up: String,
+    pub history: Vec<u8>,
 }
 
 /// A button drawn inside a key.

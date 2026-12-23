@@ -35,6 +35,7 @@ fn main() {
         "remove_icon_folder",
         "get_program_icon",
         "get_sound_choices",
+        "get_sensors",
         "get_elgato_profiles",
         "import_elgato_profile",
         "import_file",

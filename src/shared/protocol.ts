@@ -19,7 +19,33 @@ export type Widget =
   | { kind: 'mixer'; channels: Channel[] }
   | { kind: 'player'; title: string; artist: string; cover: string | null; isPlaying: boolean; isAvailable: boolean }
   | { kind: 'timer'; text: string; progress: number; phase: 'idle' | 'running' | 'paused' | 'ringing' }
-  | { kind: 'monitor'; gauges: { name: string; value: number | null; text: string }[]; history: number[] };
+  | { kind: 'monitor'; gauges: Gauge[]; history: number[] }
+  | ({ kind: 'board' } & Board);
+
+export interface Gauge {
+  name: string;
+  /** From 0 to 100. Null for a sensor without an end, or without a value. */
+  value: number | null;
+  text: string;
+}
+
+/** The whole PC at a glance. */
+export interface Board {
+  cpu: Chip;
+  gpu: Chip;
+  bars: Gauge[];
+  traffic: { down: string; up: string; history: number[] };
+  uptime: string;
+  /** Only HWiNFO knows the temperature of the processor, and it does not share it. */
+  needsHwinfo: boolean;
+}
+
+export interface Chip {
+  name: string;
+  load: number | null;
+  temperature: number | null;
+  details: string[];
+}
 
 export type MediaCommand = 'toggle' | 'next' | 'previous';
 
@@ -163,6 +189,12 @@ export interface FoundIcon {
   pack: string | null;
 }
 
+export interface SensorChoices {
+  sensors: { id: string; group: string; name: string; text: string }[];
+  /** What HWiNFO shares: nothing, the sensors ticked for its gadget, or all of them. */
+  hwinfo: 'none' | 'some' | 'all';
+}
+
 /**
  * The device a key was set for. Windows gives a USB device another id and another number, such as
  * "(4- Fosi Audio C3)", when it changes socket or mode. Mirrors `find_device` in `pc/mod.rs`.
@@ -236,6 +268,7 @@ export interface EditorApi {
   removeIconFolder(folder: string): Promise<IconSources>;
   getProgramIcon(path: string): Promise<Icon>;
   getSoundChoices(): Promise<SoundChoices>;
+  getSensors(): Promise<SensorChoices>;
   /** Programs with a window: file name, and name. */
   getApplications(): Promise<Named[]>;
   getElgatoProfiles(): Promise<Named[]>;

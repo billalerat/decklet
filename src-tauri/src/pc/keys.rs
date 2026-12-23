@@ -3,12 +3,12 @@
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{Level, LevelChange, MediaCommand, Pc, Side, State, Target, choose, find_device, is_same_device};
+use super::{Level, LevelChange, MediaCommand, Pc, Side, State, Target, choose, find_device, is_same_device, monitor};
 use crate::{
     actions::{ActionResult, builtin},
     core::Core,
     discord::{DiscordState, Person},
-    model::{ActionSettings, Channel, Display, Gauge, Key, KeyButton, Light, Widget},
+    model::{ActionSettings, Channel, Display, Key, KeyButton, Light, Widget},
 };
 
 pub fn needs_levels(action: &str) -> bool {
@@ -99,23 +99,6 @@ impl Default for MediaSettings {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum Sensor {
-    #[default]
-    All,
-    Cpu,
-    Gpu,
-    Memory,
-    GpuTemperature,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-pub struct MonitorSettings {
-    sensor: Sensor,
-}
-
 pub fn display(key: &Key, state: &State, discord: &DiscordState) -> Display {
     let shown = match key.action_id.as_str() {
         builtin::MIXER => Display { widget: Some(mixer(&read(&key.settings), state, discord)), ..Display::default() },
@@ -123,7 +106,7 @@ pub fn display(key: &Key, state: &State, discord: &DiscordState) -> Display {
         builtin::AUDIO_DEVICE => device(&read(&key.settings), state),
         builtin::PLAYER => player(&read(&key.settings), state),
         builtin::MEDIA => media(&read(&key.settings), state),
-        _ => monitor(&read(&key.settings), state),
+        _ => monitor::display(&read(&key.settings), key.size, &state.sensors),
     };
     Display { key_id: key.id, ..shown }
 }
@@ -268,35 +251,6 @@ fn media(settings: &MediaSettings, state: &State) -> Display {
         is_dimmed: player.is_none(),
         ..Display::default()
     }
-}
-
-fn monitor(settings: &MonitorSettings, state: &State) -> Display {
-    let last = state.sensors.back().copied().unwrap_or_default();
-    let gauge = |name: &str, value: Option<f32>, unit: &str| Gauge {
-        name: name.into(),
-        value: value.map(f32::round),
-        text: value.map_or_else(|| "–".into(), |value| format!("{value:.0}{unit}")),
-    };
-    let gauges = match settings.sensor {
-        Sensor::All => vec![
-            gauge("CPU", last.cpu, " %"),
-            gauge("GPU", last.gpu, " %"),
-            gauge("RAM", last.memory, " %"),
-            gauge("Temp", last.gpu_temperature, "°"),
-        ],
-        Sensor::Cpu => vec![gauge("Processeur", last.cpu, " %")],
-        Sensor::Gpu => vec![gauge("Carte graphique", last.gpu, " %")],
-        Sensor::Memory => vec![gauge("Mémoire", last.memory, " %")],
-        Sensor::GpuTemperature => vec![gauge("Carte graphique", last.gpu_temperature, "°")],
-    };
-    let history = state.sensors.iter().filter_map(|sensors| match settings.sensor {
-        Sensor::All => None,
-        Sensor::Cpu => sensors.cpu,
-        Sensor::Gpu => sensors.gpu,
-        Sensor::Memory => sensors.memory,
-        Sensor::GpuTemperature => sensors.gpu_temperature,
-    });
-    Display { widget: Some(Widget::Monitor { gauges, history: history.map(|value| value.round() as u8).collect() }), ..Display::default() }
 }
 
 pub async fn change_volume(pc: &Pc, settings: VolumeSettings) -> ActionResult {

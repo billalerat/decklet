@@ -58,6 +58,7 @@ class Session {
         // Never the real sound and music of this PC, nor its real Discord.
         DECKLET_FAKE_PC: '1',
         DECKLET_FAKE_PROGRAMS: join(this.home, 'programs.txt'),
+        DECKLET_FAKE_HWINFO: join(this.home, 'hwinfo'),
         DECKLET_DISCORD_PIPE: this.discord?.pipe ?? `decklet-none-${port}-`,
         DECKLET_DISCORD_API: this.discord?.api ?? 'http://127.0.0.1:1',
         DECKLET_PICKER_PROCESS: String(this.discord?.pickerProcess ?? 0),
@@ -516,6 +517,46 @@ const scenarios = {
     assert.equal(await key('2,0').locator('.panel').getAttribute('data-playing'), 'false', 'the button acts instead of the key');
     await shot(deck, 'sound-tall');
     step('grande touche de musique : bouton précédent');
+  },
+
+  async sensors({ session, editor, home, place, openDeck, step }) {
+    await place('0,0', 'État du PC');
+    const kind = (name) => editor.getByRole('group', { name: 'À afficher' }).getByRole('button', { name, exact: true });
+    await kind('Tableau').click();
+    await editor.getByText('HWiNFO ne partage rien').waitFor();
+    const page = await editor.evaluate(async () => (await window.__TAURI_INTERNALS__.invoke('get_state')).activePageId);
+    const resize = (position, columns, rows) =>
+      editor.evaluate((command) => window.__TAURI_INTERNALS__.invoke('dispatch', { command }), { type: 'key.resize', pageId: page, position, columns, rows });
+    await resize('0,0', 4, 3);
+    const deck = await openDeck();
+    const board = deck.locator('[data-key="0,0"] .board');
+    await board.getByText('avec HWiNFO').waitFor();
+    await board.getByRole('img', { name: 'Charge GPU : 88 %' }).waitFor();
+    assert.deepEqual(await board.locator('.board-heat').allInnerTexts(), ['–°C', '64°C']);
+    step('tableau de bord, sans HWiNFO');
+
+    await writeFile(join(home, 'hwinfo'), '');
+    await board.locator('.board-heat').first().getByText('57').waitFor();
+    await board.getByText('avec HWiNFO').waitFor({ state: 'detached' });
+    const [outside, inside] = [await deck.locator('[data-key="0,0"]').boundingBox(), await board.locator('.meter').first().boundingBox()];
+    assert.ok(inside.width > outside.width * 0.3 && inside.y > outside.y, 'a large meter');
+    await shot(deck, 'board');
+    step('tableau de bord, avec la température de HWiNFO');
+
+    await place('4,0', 'État du PC');
+    await kind('Un capteur').click();
+    await editor.getByLabel('Chercher un capteur').fill('ventil');
+    const list = editor.getByRole('listbox', { name: 'Capteurs' });
+    await list.getByRole('option', { name: /Ventilateur 1/ }).click();
+    await editor.getByText('HWiNFO partage tous ses capteurs').waitFor();
+    const key = deck.locator('[data-key="4,0"]');
+    await key.getByText('980 tr/min').waitFor();
+    await key.getByText('Ventilateur 1').waitFor();
+    await shot(editor, 'sensors');
+    await rm(join(home, 'hwinfo'));
+    await key.getByText('–', { exact: true }).waitFor();
+    await key.getByText('Ventilateur 1').waitFor();
+    step('n’importe quel capteur de HWiNFO, avec la recherche');
   },
 
   async advanced({ session, editor, home, label, place, openDeck, step }) {

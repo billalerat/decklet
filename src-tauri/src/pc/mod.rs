@@ -7,9 +7,13 @@ mod audio;
 #[cfg(windows)]
 mod media;
 #[cfg(windows)]
+mod hwinfo;
+#[cfg(windows)]
 mod sensors;
 pub mod commands;
 pub mod keys;
+mod monitor;
+mod readings;
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -23,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, broadcast::error::RecvError};
 
 use crate::{core::Core, model::Event, store::ConfigFiles};
+use readings::Sensors;
 
 const LEVELS_EVERY: Duration = Duration::from_millis(400);
 const PLAYERS_EVERY: Duration = Duration::from_millis(700);
@@ -123,15 +128,6 @@ pub enum MediaCommand {
     Previous,
 }
 
-/// Percentages, and degrees for the temperature. None: this PC does not say.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct Sensors {
-    pub cpu: Option<f32>,
-    pub memory: Option<f32>,
-    pub gpu: Option<f32>,
-    pub gpu_temperature: Option<f32>,
-}
-
 /// The PC itself, or a fake one for the tests. Every call may take a moment.
 trait Machine: Send + Sync {
     fn levels(&self) -> Result<Levels>;
@@ -165,7 +161,8 @@ pub struct Pc {
 pub struct State {
     pub levels: Levels,
     pub players: Vec<Player>,
-    pub sensors: VecDeque<Sensors>,
+    /// The last ones, for the graphs. The newest is at the end.
+    pub sensors: VecDeque<Arc<Sensors>>,
 }
 
 const LEVELS: usize = 0;
@@ -268,6 +265,16 @@ impl Pc {
 
     pub async fn sound_apps(&self) -> Result<Vec<Choice>, String> {
         self.run(|machine| machine.sound_apps()).await
+    }
+
+    pub async fn sensors(&self) -> Result<Sensors, String> {
+        let first = self.run(|machine| Ok(machine.sensors())).await?;
+        if first.get("cpu.load").is_some() {
+            return Ok(first);
+        }
+        // Loads and speeds need two readings.
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        self.run(|machine| Ok(machine.sensors())).await
     }
 
     pub async fn players(&self) -> Result<Vec<Player>, String> {
@@ -449,7 +456,7 @@ async fn watch(core: Arc<Core>, what: usize, every: Duration) {
                 PLAYERS => covers.read_players(pc).await.map(|players| pc.lock().players = players),
                 _ => pc.run(|machine| Ok(machine.sensors())).await.map(|sensors| {
                     let mut state = pc.lock();
-                    state.sensors.push_back(sensors);
+                    state.sensors.push_back(Arc::new(sensors));
                     let extra = state.sensors.len().saturating_sub(HISTORY);
                     state.sensors.drain(..extra);
                 }),

@@ -64,7 +64,10 @@ src-tauri/src/
     keys.rs      ce que ces touches affichent et font
     audio.rs     volumes et périphériques (Core Audio)
     media.rs     musique en cours, comme Windows la montre au-dessus du volume
-    sensors.rs   processeur, mémoire, carte NVIDIA (NVML)
+    sensors.rs   processeur, mémoire, disques, réseau, carte NVIDIA (NVML)
+    hwinfo.rs    capteurs partagés par HWiNFO
+    readings.rs  un capteur, et comment sa valeur s'écrit
+    monitor.rs   touche « État du PC » et tableau de bord
     fake.rs      faux PC pour les tests, absent de la version finale
   pictures.rs  style d'une image, icône d'un programme
   screens.rs   écrans du PC, et lequel est tactile
@@ -116,7 +119,11 @@ La recherche comprend le français (« épée » trouve « sword ») grâce à `
   les outils de ce genre, inchangée depuis Windows 7. Un appareil USB qui change de prise ou de mode (UAC 1, UAC 2) reçoit
   un autre identifiant et un autre numéro : `find_device` le retrouve par son nom.
 - **Musique en cours** : Apple Music, Spotify, navigateurs, tout ce qui se déclare à Windows.
-- **État du PC** : la température du processeur demande un pilote, Decklet ne l'affiche donc pas.
+- **État du PC** : un capteur au choix, quatre jauges, ou un tableau de bord avec des vumètres (3 × 2 cases au moins).
+  Charge et fréquence du processeur, mémoire, disques, réseau et carte NVIDIA sont lus sans pilote ni droits d'administrateur.
+- **HWiNFO** apporte le reste, dont la température du processeur, qui demande un pilote. `hwinfo.rs` lit les deux partages
+  décrits dans son manuel : « Shared Memory Support » (tout, 12 heures dans la version gratuite) ou « HWiNFO Gadget » (les
+  capteurs cochés). Une touche retient un capteur par son nom : elle marche avec l'un comme avec l'autre.
 
 Une touche vivante décrit ce qu'elle montre avec `Widget` (`model.rs`), dessiné par `components/widgets.tsx`. Les gestes
 sont dans `deck/use-deck-gestures.ts` : `data-slider` pour un curseur, `data-button` pour un bouton dans une touche.

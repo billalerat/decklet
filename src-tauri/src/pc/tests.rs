@@ -166,6 +166,48 @@ async fn music_and_sensors_are_live() {
     bench.until(3, "history", |display| gauges(display).0 == ["64°"] && gauges(display).1 >= 2).await;
 }
 
+#[tokio::test]
+async fn shows_any_sensor_and_the_whole_board() {
+    let sensor = |id: &str| (MONITOR, json!({ "sensor": id, "name": "Ancien nom" }));
+    let bench = bench(&[
+        sensor("hwinfo/Carte mère/Ventilateur 1"),
+        sensor("net.down"),
+        sensor("hwinfo/Parti/Capteur"),
+        sensor("cpu.temp"),
+        sensor("dashboard"),
+    ])
+    .await;
+    let one = |display: &crate::model::Display| match &display.widget {
+        Some(Widget::Monitor { gauges, history }) if gauges.len() == 1 => (gauges[0].name.clone(), gauges[0].text.clone(), history.len()),
+        other => panic!("{other:?}"),
+    };
+    bench.until(0, "a fan of HWiNFO, without a flat graph", |display| one(display) == ("Ventilateur 1".into(), "980 tr/min".into(), 0)).await;
+    bench.until(1, "a graph", |display| one(display).0 == "Réception" && one(display).2 >= 2).await;
+    bench.until(2, "nothing said", |display| one(display) == ("Ancien nom".into(), "–".into(), 0)).await;
+    bench.until(3, "the processor", |display| one(display).1 == "57°").await;
+    bench.until(4, "bars: too small for the board", |display| matches!(&display.widget, Some(Widget::Monitor { gauges, .. }) if gauges.len() == 4)).await;
+
+    let position = Position { column: 0, row: 1 };
+    bench.core.dispatch(Command::KeyAssign { page_id: bench.page, position, action_id: MONITOR.into() }).unwrap();
+    bench.core.dispatch(Command::KeyResize { page_id: bench.page, position, columns: 5, rows: 2 }).unwrap();
+    let patch = KeyPatch { settings: json!({ "sensor": "dashboard" }).as_object().cloned(), ..KeyPatch::default() };
+    bench.core.dispatch(Command::KeyUpdate { page_id: bench.page, position, patch }).unwrap();
+    let end = Instant::now() + Duration::from_secs(3);
+    let board = loop {
+        let displays = bench.core.presentation().displays;
+        if let Some(board) = displays.into_iter().find_map(|display| if let Some(Widget::Board(board)) = display.widget { Some(board) } else { None }) {
+            break board;
+        }
+        assert!(Instant::now() < end);
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    };
+    assert_eq!((board.cpu.load, board.cpu.temperature, board.cpu.details), (Some(34.0), Some(57.0), vec!["92 W".into(), "5,3 GHz".into()]));
+    assert_eq!((board.gpu.name.as_str(), board.gpu.details), ("RTX 5070 Ti", vec!["246 W".into(), "9,4 Go".into()]));
+    let bars: Vec<_> = board.bars.iter().map(|bar| (bar.name.as_str(), bar.text.as_str())).collect();
+    assert_eq!(bars, [("RAM", "18,2 Go / 31,8 Go"), ("Disque C:", "124 Go libres"), ("Disque D:", "1,1 To libres")]);
+    assert_eq!((board.uptime.as_str(), board.needs_hwinfo), ("8 h 50", false));
+}
+
 #[test]
 fn shortens_the_names_of_devices() {
     for (name, short) in [

@@ -531,6 +531,7 @@ pub fn run() {
             library::commands::remove_icon_folder,
             library::commands::get_program_icon,
             pc::commands::get_sound_choices,
+            pc::commands::get_sensors,
             imports::get_elgato_profiles,
             imports::import_elgato_profile,
             imports::import_file,

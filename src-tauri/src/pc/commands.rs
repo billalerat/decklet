@@ -5,7 +5,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::State;
 
-use super::{Choice, Side};
+use super::{Choice, Side, readings::Sharing};
 use crate::{Reply, core::Core};
 
 #[derive(Serialize)]
@@ -27,4 +27,26 @@ pub async fn get_sound_choices(core: State<'_, Arc<Core>>) -> Reply<SoundChoices
         apps: pc.sound_apps().await?,
         players: pc.players().await?.into_iter().map(|player| player.app).collect(),
     })
+}
+
+#[derive(Serialize)]
+pub struct SensorChoices {
+    sensors: Vec<SensorChoice>,
+    hwinfo: Sharing,
+}
+
+#[derive(Serialize)]
+pub struct SensorChoice {
+    id: String,
+    group: String,
+    name: String,
+    /// Its value now.
+    text: String,
+}
+
+#[tauri::command]
+pub async fn get_sensors(core: State<'_, Arc<Core>>) -> Reply<SensorChoices> {
+    let found = core.pc().sensors().await?;
+    let choice = |reading: super::readings::Reading| SensorChoice { text: reading.text(), id: reading.id, group: reading.group, name: reading.name };
+    Ok(SensorChoices { hwinfo: found.hwinfo, sensors: found.readings.into_iter().map(choice).collect() })
 }

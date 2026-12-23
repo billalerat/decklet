@@ -4,13 +4,14 @@ use std::sync::{Mutex, PoisonError};
 
 use anyhow::Context as _;
 
-use super::*;
+use super::{readings::{Measure, Sharing}, *};
 
 pub struct FakePc(Mutex<Inside>);
 
 struct Inside {
     levels: Levels,
     track: usize,
+    turn: usize,
     is_playing: bool,
 }
 
@@ -28,7 +29,7 @@ impl Default for FakePc {
             output: choices(Side::Output).remove(0),
             input: choices(Side::Input).remove(0),
         };
-        Self(Mutex::new(Inside { levels, track: 0, is_playing: true }))
+        Self(Mutex::new(Inside { levels, track: 0, turn: 0, is_playing: true }))
     }
 }
 
@@ -114,6 +115,38 @@ impl Machine for FakePc {
     }
 
     fn sensors(&self) -> Sensors {
-        Sensors { cpu: Some(34.0), memory: Some(57.0), gpu: Some(88.0), gpu_temperature: Some(64.0) }
+        const GIGA: f32 = 1024.0 * 1024.0 * 1024.0;
+        let mut sensors = Sensors { cpu_name: "Core i5-14600K".into(), gpu_name: "RTX 5070 Ti".into(), ..Sensors::default() };
+        for (id, group, name, label, value, unit) in [
+            ("cpu.load", "Processeur", "Charge", "CPU", 34.0, "%"),
+            ("cpu.clock", "Processeur", "Fréquence", "CPU", 5300.0, "MHz"),
+            ("ram.load", "Mémoire", "Utilisée", "RAM", 57.0, "%"),
+            ("ram.used", "Mémoire", "Utilisée (Go)", "RAM", 18.2 * GIGA, "B"),
+            ("ram.total", "Mémoire", "Total", "RAM", 31.8 * GIGA, "B"),
+            ("gpu.load", "Carte graphique", "Charge", "GPU", 88.0, "%"),
+            ("gpu.temp", "Carte graphique", "Température", "GPU", 64.0, "°C"),
+            ("gpu.power", "Carte graphique", "Puissance", "GPU", 246.0, "W"),
+            ("vram.used", "Carte graphique", "Mémoire utilisée (Go)", "VRAM", 9.4 * GIGA, "B"),
+            ("disk.c.load", "Disques", "C: utilisé", "Disque C:", 87.0, "%"),
+            ("disk.c.free", "Disques", "C: libre", "Disque C:", 124.0 * GIGA, "B"),
+            ("disk.d.load", "Disques", "D: utilisé", "Disque D:", 41.0, "%"),
+            ("disk.d.free", "Disques", "D: libre", "Disque D:", 1.1 * 1024.0 * GIGA, "B"),
+            ("net.up", "Réseau", "Envoi", "Envoi", 310.0 * 1024.0, "B/s"),
+            ("uptime", "PC", "Allumé depuis", "Allumé", 31800.0, "s"),
+        ] {
+            sensors.add(id, (group, name, label), Some(value), unit);
+        }
+        // The only one that moves, for the graphs.
+        let turn = &mut self.lock().turn;
+        *turn += 1;
+        sensors.add("net.down", ("Réseau", "Réception", "Réception"), Some([0.2, 0.6, 3.1, 7.4, 5.0, 1.2, 0.4][*turn % 7] * 1024.0 * 1024.0), "B/s");
+        let line = |sensor: &str, label: &str, value, unit: &str| Measure { sensor: sensor.into(), label: label.into(), value, unit: unit.into() };
+        let chip = "CPU [#0]: Intel Core i5-14600K";
+        let lines = vec![line(chip, "CPU Package", 57.0, "°C"), line(chip, "CPU Package Power", 92.0, "W"), line("Carte mère", "Ventilateur 1", 980.0, "RPM")];
+        // The file named by `DECKLET_FAKE_HWINFO` says whether it shares.
+        if std::env::var_os("DECKLET_FAKE_HWINFO").is_none_or(|file| std::path::Path::new(&file).exists()) {
+            sensors.add_hwinfo(lines, Sharing::All);
+        }
+        sensors
     }
 }

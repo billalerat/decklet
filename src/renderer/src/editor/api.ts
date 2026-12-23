@@ -45,6 +45,7 @@ export const api: EditorApi = {
   importElgatoProfile: (id) => invoke('import_elgato_profile', { id }),
   importFile: (pageId, position) => invoke('import_file', { pageId, position }),
   getSoundChoices: () => invoke('get_sound_choices'),
+  getSensors: () => invoke('get_sensors'),
   getProgramIcon: (path) => invoke('get_program_icon', { path }),
   openConfigFolder: () => invoke('open_config_folder'),
   onEvent: (listener) => subscribe<DeckEvent>('deck-event', listener),

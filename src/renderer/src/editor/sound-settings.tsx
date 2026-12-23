@@ -4,6 +4,7 @@ import type { ActionSettings } from '@shared/model';
 import { findDevice, type DiscordState, type Named, type SoundChoices } from '@shared/protocol';
 import { api, errorMessage } from './api';
 import { Choice, Field } from './form';
+import { MonitorForm } from './monitor-form';
 
 const MAX_CHANNELS = 6;
 
@@ -245,27 +246,6 @@ function TimerForm({ settings, set }: FormProps) {
         </>
       )}
       <p className="text-xs leading-relaxed text-muted">Un appui lance ou met en pause. Un appui long remet à zéro.</p>
-    </>
-  );
-}
-
-const SENSORS: [string, string][] = [
-  ['all', 'Tout'],
-  ['cpu', 'Processeur'],
-  ['gpu', 'Carte graphique'],
-  ['gpuTemperature', 'Température de la carte graphique'],
-  ['memory', 'Mémoire'],
-];
-
-function MonitorForm({ settings, set }: FormProps) {
-  return (
-    <>
-      <Field label="À afficher">
-        <select className="control" value={text(settings, 'sensor', 'all')} onChange={(event) => set({ sensor: event.target.value })}>
-          {SENSORS.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-        </select>
-      </Field>
-      <p className="text-xs leading-relaxed text-muted">Un appui ouvre le gestionnaire des tâches.</p>
     </>
   );
 }
