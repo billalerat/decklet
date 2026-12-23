@@ -123,10 +123,7 @@ export function MultiSettings({ settings, set, ...rest }: Props) {
           );
         })}
       </ol>
-      <div className="relative">
-        <Plus size={16} className="pointer-events-none absolute top-2.5 left-3" />
-        <ActionSelect label="Ajouter une action" value="" empty="Ajouter une action…" className="w-full pl-9 font-medium" actions={STEP_ACTIONS} onChange={(actionId) => actionId && add(actionId)} />
-      </div>
+      <ActionSelect label="Ajouter une action" value="" empty="Ajouter une action…" icon={<Plus size={16} />} actions={STEP_ACTIONS} onChange={add} />
     </>
   );
 }

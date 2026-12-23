@@ -65,6 +65,7 @@ src-tauri/src/
     audio.rs     volumes et périphériques (Core Audio)
     media.rs     musique en cours, comme Windows la montre au-dessus du volume
     sensors.rs   processeur, mémoire, disques, réseau, carte NVIDIA (NVML)
+    processor.rs température et puissance du processeur, avec PawnIO
     hwinfo.rs    capteurs partagés par HWiNFO
     readings.rs  un capteur, et comment sa valeur s'écrit
     monitor.rs   touche « État du PC » et tableau de bord
@@ -121,7 +122,12 @@ La recherche comprend le français (« épée » trouve « sword ») grâce à `
 - **Musique en cours** : Apple Music, Spotify, navigateurs, tout ce qui se déclare à Windows.
 - **État du PC** : un capteur au choix, quatre jauges, ou un tableau de bord avec des vumètres (3 × 2 cases au moins).
   Charge et fréquence du processeur, mémoire, disques, réseau et carte NVIDIA sont lus sans pilote ni droits d'administrateur.
-- **HWiNFO** apporte le reste, dont la température du processeur, qui demande un pilote. `hwinfo.rs` lit les deux partages
+- **Température et puissance du processeur** (Intel) : seul un administrateur peut les lire, avec le pilote libre
+  [PawnIO](https://pawnio.eu), installé à part. Decklet reste un programme ordinaire. Le bouton **Activer** copie Decklet dans
+  « Program Files » et crée la tâche planifiée « Decklet capteurs », qui ne fait que cela : à chaque demande, elle lit quelques
+  registres et laisse deux nombres dans une mémoire que personne d'autre ne peut écrire (`processor.rs`). **Arrêter** enlève
+  tout. Si Decklet est désinstallé sans l'avoir fait, la tâche s'efface seule au démarrage suivant du PC.
+- **HWiNFO** apporte tous les autres capteurs, tant qu'il est ouvert. `hwinfo.rs` lit les deux partages
   décrits dans son manuel : « Shared Memory Support » (tout, 12 heures dans la version gratuite) ou « HWiNFO Gadget » (les
   capteurs cochés). Une touche retient un capteur par son nom : elle marche avec l'un comme avec l'autre.
 
@@ -199,5 +205,7 @@ La suite est dans [docs/plan.md](docs/plan.md) :
 - [ ] Étape 6 : profils sur mesure et version 1.0.0 (à valider)
 
 ## Crédits
+
+Lecture des processeurs Intel : module `IntelMSR` de [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules), non modifié (licence LGPL 2.1, voir `src-tauri/pawnio`).
 
 Icônes : [Lucide](https://lucide.dev) (licence ISC) et [Simple Icons](https://simpleicons.org) (CC0). Les logos sont des marques de leurs propriétaires. Police : [Archivo](https://fonts.google.com/specimen/Archivo) (licence OFL 1.1).

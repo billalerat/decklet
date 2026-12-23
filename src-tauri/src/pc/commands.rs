@@ -5,7 +5,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::State;
 
-use super::{Choice, Side, readings::Sharing};
+use super::{Choice, Side, readings::{Access, Sharing}};
 use crate::{Reply, core::Core};
 
 #[derive(Serialize)]
@@ -33,6 +33,7 @@ pub async fn get_sound_choices(core: State<'_, Arc<Core>>) -> Reply<SoundChoices
 pub struct SensorChoices {
     sensors: Vec<SensorChoice>,
     hwinfo: Sharing,
+    processor: Access,
 }
 
 #[derive(Serialize)]
@@ -48,5 +49,17 @@ pub struct SensorChoice {
 pub async fn get_sensors(core: State<'_, Arc<Core>>) -> Reply<SensorChoices> {
     let found = core.pc().sensors().await?;
     let choice = |reading: super::readings::Reading| SensorChoice { text: reading.text(), id: reading.id, group: reading.group, name: reading.name };
-    Ok(SensorChoices { hwinfo: found.hwinfo, sensors: found.readings.into_iter().map(choice).collect() })
+    let processor = core.pc().processor_access().await?;
+    Ok(SensorChoices { processor, hwinfo: found.hwinfo, sensors: found.readings.into_iter().map(choice).collect() })
+}
+
+/// Windows asks the user for the rights of an administrator.
+#[tauri::command]
+pub async fn set_processor_access(core: State<'_, Arc<Core>>, enabled: bool) -> Reply {
+    core.pc().set_processor_access(enabled).await
+}
+
+#[tauri::command]
+pub async fn open_driver_page() -> Reply<String> {
+    crate::actions::open_url::open("https://pawnio.eu").await
 }

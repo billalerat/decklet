@@ -468,6 +468,11 @@ fn is_started_hidden(_: impl Iterator<Item = String>) -> bool {
 }
 
 pub fn run() {
+    // The same program, started as an administrator for one job.
+    #[cfg(windows)]
+    if let Some(code) = pc::processor::run_job(&std::env::args().collect::<Vec<_>>()) {
+        std::process::exit(code);
+    }
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,decklet_lib=info")).init();
 
     let mut builder = tauri::Builder::default();
@@ -532,6 +537,8 @@ pub fn run() {
             library::commands::get_program_icon,
             pc::commands::get_sound_choices,
             pc::commands::get_sensors,
+            pc::commands::set_processor_access,
+            pc::commands::open_driver_page,
             imports::get_elgato_profiles,
             imports::import_elgato_profile,
             imports::import_file,

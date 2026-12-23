@@ -81,6 +81,7 @@ class Session {
     this.context.on('page', (page) => this.watch(page));
     this.watch(this.editor);
     await this.editor.getByTestId('grid').waitFor();
+    await openCategories(this.editor);
   }
 
   watch(page) {
@@ -111,6 +112,12 @@ class Session {
 const powershell = (script, args) =>
   promisify(execFile)('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, script), ...args]);
 
+/** The left column. A plugin can add a category at any time, closed. */
+async function openCategories(editor) {
+  const closed = editor.locator('aside').first().locator('button[aria-expanded="false"]');
+  while (await closed.count()) await closed.first().click();
+}
+
 const cell = (page, position) => page.locator(`[data-position="${position}"]`);
 const shot = (page, name) => (shots ? page.screenshot({ path: join(shots, `${name}.png`) }) : undefined);
 
@@ -121,10 +128,21 @@ function tools(session) {
   const palette = (name) => editor.locator('aside').first().getByRole('button', { name, exact: true });
   const place = async (position, action) => {
     await cell(editor, position).click();
+    await openCategories(editor);
     await palette(action).click();
     await until(`${action} placed`, async () => (await label(position)).includes(action));
   };
+  /** In a list of actions: opens it, then the category, then picks. */
+  const choose = async (list, category, name) => {
+    await editor.getByRole('button', { name: list, exact: true }).click();
+    const choices = editor.getByRole('listbox', { name: `Choix : ${list}` });
+    const header = choices.getByRole('button', { name: category, exact: true });
+    if ((await header.getAttribute('aria-expanded')) === 'false') await header.click();
+    await choices.getByRole('option', { name, exact: true }).click();
+    await choices.waitFor({ state: 'detached' });
+  };
   const drag = async (from, to) => {
+    await from.scrollIntoViewIfNeeded();
     const a = await from.boundingBox();
     const b = await to.boundingBox();
     await editor.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
@@ -141,7 +159,7 @@ function tools(session) {
     return deck;
   };
   const step = (text) => session.log.push(`  ok  ${text}`);
-  return { session, editor, home: session.home, label, palette, place, drag, openDeck, step };
+  return { session, editor, home: session.home, label, palette, place, choose, drag, openDeck, step };
 }
 
 const outcome = (page, name, result) =>
@@ -523,21 +541,30 @@ const scenarios = {
     await place('0,0', 'État du PC');
     const kind = (name) => editor.getByRole('group', { name: 'À afficher' }).getByRole('button', { name, exact: true });
     await kind('Tableau').click();
-    await editor.getByText('HWiNFO ne partage rien').waitFor();
     const page = await editor.evaluate(async () => (await window.__TAURI_INTERNALS__.invoke('get_state')).activePageId);
     const resize = (position, columns, rows) =>
       editor.evaluate((command) => window.__TAURI_INTERNALS__.invoke('dispatch', { command }), { type: 'key.resize', pageId: page, position, columns, rows });
     await resize('0,0', 4, 3);
     const deck = await openDeck();
     const board = deck.locator('[data-key="0,0"] .board');
-    await board.getByText('avec HWiNFO').waitFor();
+    await board.getByText('à activer').waitFor();
     await board.getByRole('img', { name: 'Charge GPU : 88 %' }).waitFor();
     assert.deepEqual(await board.locator('.board-heat').allInnerTexts(), ['–°C', '64°C']);
-    step('tableau de bord, sans HWiNFO');
+    step('tableau de bord, sans la température du processeur');
+
+    const access = editor.getByRole('region', { name: 'Température du processeur' });
+    await access.getByRole('button', { name: 'Activer' }).click();
+    await board.locator('.board-heat').first().getByText('55').waitFor();
+    await board.getByText('90 W').waitFor();
+    await access.getByText('Lues par Decklet').waitFor();
+    await shot(editor, 'processor');
+    await access.getByRole('button', { name: 'Arrêter' }).click();
+    await board.getByText('à activer').waitFor();
+    step('température du processeur sans HWiNFO : activer, arrêter');
 
     await writeFile(join(home, 'hwinfo'), '');
     await board.locator('.board-heat').first().getByText('57').waitFor();
-    await board.getByText('avec HWiNFO').waitFor({ state: 'detached' });
+    await board.getByText('à activer').waitFor({ state: 'detached' });
     const [outside, inside] = [await deck.locator('[data-key="0,0"]').boundingBox(), await board.locator('.meter').first().boundingBox()];
     assert.ok(inside.width > outside.width * 0.3 && inside.y > outside.y, 'a large meter');
     await shot(deck, 'board');
@@ -559,18 +586,17 @@ const scenarios = {
     step('n’importe quel capteur de HWiNFO, avec la recherche');
   },
 
-  async advanced({ session, editor, home, label, place, openDeck, step }) {
+  async advanced({ session, editor, home, label, place, choose, openDeck, step }) {
     const page = (n) => editor.getByRole('navigation').getByRole('button', { name: `Page ${n}`, exact: true });
-    const action = (name) => editor.getByLabel(name, { exact: true });
     await place('0,0', 'Curseurs de volume');
     await place('2,0', 'Volume');
     await editor.getByLabel('De combien').fill('10');
     await editor.getByRole('button', { name: 'Double appui' }).click();
-    await action('Action du double appui').selectOption({ label: 'Volume' });
+    await choose('Action du double appui', 'Son et musique', 'Volume');
     await editor.getByRole('button', { name: 'Mettre à', exact: true }).click();
     await editor.getByLabel('Volume (%)').fill('20');
     await editor.getByRole('button', { name: 'Appui long' }).click();
-    await action('Action de l’appui long').selectOption({ label: 'Volume' });
+    await choose('Action de l’appui long', 'Son et musique', 'Volume');
     await editor.getByRole('button', { name: 'Couper', exact: true }).click();
     await shot(editor, 'gestures');
     const deck = await openDeck();
@@ -592,7 +618,7 @@ const scenarios = {
 
     await place('3,0', 'Multi-action');
     for (const amount of ['30', '45']) {
-      await editor.getByLabel('Ajouter une action').selectOption({ label: 'Volume' });
+      await choose('Ajouter une action', 'Son et musique', 'Volume');
       await editor.getByRole('button', { name: 'Mettre à', exact: true }).click();
       await editor.getByLabel('Volume (%)').fill(amount);
     }
@@ -926,6 +952,34 @@ const scenarios = {
 
     // Only the icon next to the clock can quit now, and a test cannot click it.
     await session.stop(() => promisify(execFile)('taskkill', ['/PID', String(session.process.pid), '/T', '/F']));
+  },
+
+  async categories({ session, editor, label, place, choose, step }) {
+    const column = () => session.editor.locator('aside').first();
+    const header = (name) => column().getByRole('button', { name, exact: true });
+    await header('Système').click();
+    await column().getByRole('button', { name: 'Minuteur' }).waitFor({ state: 'detached' });
+    await column().getByLabel('Chercher une action').fill('minut');
+    await column().getByRole('button', { name: 'Minuteur' }).waitFor();
+    await column().getByLabel('Chercher une action').fill('');
+    await column().getByRole('button', { name: 'Minuteur' }).waitFor({ state: 'detached' });
+    assert.deepEqual(await session.editor.evaluate(() => JSON.parse(localStorage.getItem('open-categories')).includes('Système')), false, 'remembered');
+    await header('Système').click();
+    step('catégories de la colonne : fermer, chercher, rouvrir');
+
+    await place('0,0', 'Minuteur');
+    await editor.getByRole('button', { name: 'Action', exact: true }).click();
+    const choices = editor.getByRole('listbox', { name: 'Choix : Action' });
+    assert.equal(await choices.getByRole('button', { name: 'Système' }).getAttribute('aria-expanded'), 'true', 'the category of the action');
+    await choices.getByRole('button', { name: 'Discord' }).click();
+    await choices.getByRole('option', { name: 'Caméra' }).waitFor();
+    assert.equal(await choices.getByRole('option', { name: 'Minuteur' }).count(), 0, 'one category at a time');
+    await shot(editor, 'categories');
+    await editor.keyboard.press('Escape');
+    await choices.waitFor({ state: 'detached' });
+    await choose('Action', 'Son et musique', 'Sortie audio');
+    await until('changed', async () => (await label('0,0')).startsWith('Sortie audio'));
+    step('liste des actions : une catégorie ouverte à la fois');
   },
 
   async actions({ editor, home, place, openDeck, step }) {

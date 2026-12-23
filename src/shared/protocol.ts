@@ -36,8 +36,6 @@ export interface Board {
   bars: Gauge[];
   traffic: { down: string; up: string; history: number[] };
   uptime: string;
-  /** Only HWiNFO knows the temperature of the processor, and it does not share it. */
-  needsHwinfo: boolean;
 }
 
 export interface Chip {
@@ -193,6 +191,8 @@ export interface SensorChoices {
   sensors: { id: string; group: string; name: string; text: string }[];
   /** What HWiNFO shares: nothing, the sensors ticked for its gadget, or all of them. */
   hwinfo: 'none' | 'some' | 'all';
+  /** Whether Decklet reads the temperature and the power of the processor by itself. */
+  processor: 'ready' | 'old' | 'off' | 'noDriver' | 'unsupported';
 }
 
 /**
@@ -269,6 +269,9 @@ export interface EditorApi {
   getProgramIcon(path: string): Promise<Icon>;
   getSoundChoices(): Promise<SoundChoices>;
   getSensors(): Promise<SensorChoices>;
+  /** Windows asks the user first. */
+  setProcessorAccess(enabled: boolean): Promise<void>;
+  openDriverPage(): Promise<string>;
   /** Programs with a window: file name, and name. */
   getApplications(): Promise<Named[]>;
   getElgatoProfiles(): Promise<Named[]>;

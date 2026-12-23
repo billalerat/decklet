@@ -563,8 +563,6 @@ pub struct Board {
     pub bars: Vec<Gauge>,
     pub traffic: Traffic,
     pub uptime: String,
-    /// Only HWiNFO knows the temperature of the processor, and it does not share it.
-    pub needs_hwinfo: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

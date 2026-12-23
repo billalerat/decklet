@@ -29,6 +29,20 @@ pub enum Sharing {
     All,
 }
 
+/// Whether Decklet reads the temperature and the power of the processor by itself: see `processor.rs`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Access {
+    Ready,
+    /// Made by an older version of Decklet.
+    Old,
+    Off,
+    /// The PawnIO driver is not installed.
+    NoDriver,
+    #[default]
+    Unsupported,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Sensors {
     pub cpu_name: String,
@@ -56,7 +70,7 @@ impl Sensors {
         self.readings.push(Reading { id, group, name, label, value, unit });
     }
 
-    /// Adds what HWiNFO says. Its processor sensors, which need a driver, also become those of Decklet.
+    /// Adds what HWiNFO says. Its processor sensors also become those of Decklet, when it has none.
     pub fn add_hwinfo(&mut self, found: Vec<Measure>, sharing: Sharing) {
         if found.is_empty() {
             return;
@@ -64,6 +78,9 @@ impl Sensors {
         self.hwinfo = sharing;
         let of_processor = |measure: &&Measure| measure.sensor.to_uppercase().starts_with("CPU [#");
         for (id, name, unit) in [("cpu.temp", "Température", "°C"), ("cpu.power", "Puissance", "W")] {
+            if self.get(id).is_some() {
+                continue;
+            }
             let mut measures: Vec<_> = found.iter().filter(of_processor).filter(|measure| measure.unit == unit && !measure.has(NOT_A_MEASURE)).collect();
             // Intel says its temperature twice. This one does not jump.
             measures.sort_by_key(|measure| !measure.sensor.contains("Enhanced"));

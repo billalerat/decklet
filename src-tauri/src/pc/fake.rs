@@ -12,6 +12,7 @@ struct Inside {
     levels: Levels,
     track: usize,
     turn: usize,
+    reads_processor: bool,
     is_playing: bool,
 }
 
@@ -29,7 +30,7 @@ impl Default for FakePc {
             output: choices(Side::Output).remove(0),
             input: choices(Side::Input).remove(0),
         };
-        Self(Mutex::new(Inside { levels, track: 0, turn: 0, is_playing: true }))
+        Self(Mutex::new(Inside { levels, track: 0, turn: 0, reads_processor: false, is_playing: true }))
     }
 }
 
@@ -110,6 +111,15 @@ impl Machine for FakePc {
         Some((lines.next()?, lines.collect()))
     }
 
+    fn processor_access(&self) -> Access {
+        if self.lock().reads_processor { Access::Ready } else { Access::Off }
+    }
+
+    fn set_processor_access(&self, enabled: bool) -> Result<()> {
+        self.lock().reads_processor = enabled;
+        Ok(())
+    }
+
     fn chime(&self) {
         log::info!("chime");
     }
@@ -135,6 +145,10 @@ impl Machine for FakePc {
             ("uptime", "PC", "Allumé depuis", "Allumé", 31800.0, "s"),
         ] {
             sensors.add(id, (group, name, label), Some(value), unit);
+        }
+        if self.lock().reads_processor {
+            sensors.add("cpu.temp", ("Processeur", "Température", "CPU"), Some(55.0), "°C");
+            sensors.add("cpu.power", ("Processeur", "Puissance", "CPU"), Some(90.0), "W");
         }
         // The only one that moves, for the graphs.
         let turn = &mut self.lock().turn;

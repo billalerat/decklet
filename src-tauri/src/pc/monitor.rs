@@ -4,7 +4,7 @@ use std::{collections::VecDeque, sync::Arc};
 
 use serde::Deserialize;
 
-use super::readings::{Sensors, Sharing};
+use super::readings::Sensors;
 use crate::model::{Board, Chip, Display, Gauge, Size, Traffic, Widget};
 
 #[derive(Default, Deserialize)]
@@ -98,6 +98,5 @@ fn board(last: &Sensors, history: &VecDeque<Arc<Sensors>>) -> Board {
             history: graph("net.down", history, BUSY),
         },
         uptime: last.text("uptime").unwrap_or_default(),
-        needs_hwinfo: last.hwinfo == Sharing::None,
     }
 }

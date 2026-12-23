@@ -13,6 +13,8 @@ mod sensors;
 pub mod commands;
 pub mod keys;
 mod monitor;
+#[cfg(windows)]
+pub mod processor;
 mod readings;
 
 use std::{
@@ -27,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, broadcast::error::RecvError};
 
 use crate::{core::Core, model::Event, store::ConfigFiles};
-use readings::Sensors;
+use readings::{Access, Sensors};
 
 const LEVELS_EVERY: Duration = Duration::from_millis(400);
 const PLAYERS_EVERY: Duration = Duration::from_millis(700);
@@ -141,6 +143,9 @@ trait Machine: Send + Sync {
     fn cover(&self, app: &str) -> Result<Option<Vec<u8>>>;
     fn command(&self, app: &str, command: MediaCommand) -> Result<()>;
     fn sensors(&self) -> Sensors;
+    /// Whether the temperature of the processor can be read without another program.
+    fn processor_access(&self) -> Access;
+    fn set_processor_access(&self, enabled: bool) -> Result<()>;
     /// File name of the program in front, and of those that have a window when `with_open` is true.
     /// None while Decklet itself is in front.
     fn programs(&self, with_open: bool) -> Option<(String, Vec<String>)>;
@@ -277,6 +282,16 @@ impl Pc {
         self.run(|machine| Ok(machine.sensors())).await
     }
 
+    pub async fn processor_access(&self) -> Result<Access, String> {
+        self.run(|machine| Ok(machine.processor_access())).await
+    }
+
+    pub async fn set_processor_access(&self, enabled: bool) -> Result<(), String> {
+        self.run(move |machine| machine.set_processor_access(enabled)).await?;
+        self.look[SENSORS].notify_one();
+        Ok(())
+    }
+
     pub async fn players(&self) -> Result<Vec<Player>, String> {
         self.run(|machine| machine.players()).await
     }
@@ -374,6 +389,14 @@ impl Machine for WindowsPc {
         self.sensors.read()
     }
 
+    fn processor_access(&self) -> Access {
+        processor::access()
+    }
+
+    fn set_processor_access(&self, enabled: bool) -> Result<()> {
+        processor::change(enabled).map_err(anyhow::Error::msg)
+    }
+
     fn programs(&self, with_open: bool) -> Option<(String, Vec<String>)> {
         crate::windows_list::programs(with_open)
     }
@@ -414,6 +437,12 @@ impl Machine for NoPc {
     }
     fn sensors(&self) -> Sensors {
         Sensors::default()
+    }
+    fn processor_access(&self) -> Access {
+        Access::Unsupported
+    }
+    fn set_processor_access(&self, _: bool) -> Result<()> {
+        anyhow::bail!("Disponible sous Windows seulement.")
     }
     fn programs(&self, _: bool) -> Option<(String, Vec<String>)> {
         None

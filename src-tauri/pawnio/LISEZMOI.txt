@@ -1,0 +1,10 @@
+IntelMSR.bin lit quelques registres des processeurs Intel, avec le pilote PawnIO (https://pawnio.eu).
+
+C'est un module de PawnIO.Modules, non modifié et signé par son auteur.
+Copyright (C) 2025 namazso. Licence GNU LGPL version 2.1 ou ultérieure : voir COPYING.
+Source : https://github.com/namazso/PawnIO.Modules (IntelMSR.p)
+Copie prise dans LibreHardwareMonitor 0.9.6 : https://github.com/LibreHardwareMonitor/LibreHardwareMonitor
+SHA-256 : ed41a0d0de082f4668a9caccb9681ebbad97a8ed3452c41918dda1eb454b77a9
+
+Decklet s'en sert pour lire la température et l'énergie du processeur, rien d'autre. Le pilote PawnIO
+n'est pas livré avec Decklet : il s'installe à part.

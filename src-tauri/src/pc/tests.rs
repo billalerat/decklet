@@ -205,7 +205,19 @@ async fn shows_any_sensor_and_the_whole_board() {
     assert_eq!((board.gpu.name.as_str(), board.gpu.details), ("RTX 5070 Ti", vec!["246 W".into(), "9,4 Go".into()]));
     let bars: Vec<_> = board.bars.iter().map(|bar| (bar.name.as_str(), bar.text.as_str())).collect();
     assert_eq!(bars, [("RAM", "18,2 Go / 31,8 Go"), ("Disque C:", "124 Go libres"), ("Disque D:", "1,1 To libres")]);
-    assert_eq!((board.uptime.as_str(), board.needs_hwinfo), ("8 h 50", false));
+    assert_eq!(board.uptime, "8 h 50");
+}
+
+#[tokio::test]
+async fn its_own_reading_of_the_processor_comes_first() {
+    let bench = bench(&[(MONITOR, json!({ "sensor": "cpu.temp" }))]).await;
+    let shows = |text: &'static str| move |display: &crate::model::Display| matches!(&display.widget, Some(Widget::Monitor { gauges, .. }) if gauges[0].text == text);
+    bench.until(0, "HWiNFO", shows("57°")).await;
+    bench.core.pc().set_processor_access(true).await.unwrap();
+    assert_eq!(bench.core.pc().processor_access().await, Ok(Access::Ready));
+    bench.until(0, "Decklet itself", shows("55°")).await;
+    bench.core.pc().set_processor_access(false).await.unwrap();
+    bench.until(0, "HWiNFO again", shows("57°")).await;
 }
 
 #[test]

@@ -17,11 +17,11 @@ const FULL = 90;
 
 /** The whole PC at a glance: two meters with a needle, bars and a small screen. */
 export function BoardPanel({ board, isPressed }: { board: Board; isPressed: boolean }) {
-  const { cpu, gpu, bars, traffic, uptime, needsHwinfo } = board;
+  const { cpu, gpu, bars, traffic, uptime } = board;
   return (
     <span className="panel panel-board" data-pressed={isPressed}>
       <span className="board">
-        <ChipCard label="CPU" chip={cpu} hint={needsHwinfo ? 'avec HWiNFO' : ''} />
+        <ChipCard label="CPU" chip={cpu} hint="à activer" />
         <ChipCard label="GPU" chip={gpu} />
         <span className="board-card board-bars">
           {bars.map(({ name, value, text }) => (

@@ -1,5 +1,5 @@
 //! Processor, memory, disks, network and graphics card. No driver nor administrator rights needed.
-//! The temperature of the processor needs both: it comes from HWiNFO.
+//! The temperature of the processor needs both: see `processor.rs`, and `hwinfo.rs`.
 
 use std::{
     ffi::{CStr, c_char, c_void},
@@ -52,6 +52,10 @@ impl Reader {
         let named = |(group, label): (&'static str, &'static str), name| (group, name, label);
         sensors.add("cpu.load", named(PROCESSOR, "Charge"), self.processor(), "%");
         sensors.add("cpu.clock", named(PROCESSOR, "Fréquence"), processor.clock(), "MHz");
+        if let Some((temperature, power)) = super::processor::read() {
+            sensors.add("cpu.temp", named(PROCESSOR, "Température"), Some(temperature), "°C");
+            sensors.add("cpu.power", named(PROCESSOR, "Puissance"), Some(power), "W");
+        }
         if let Some(status) = memory() {
             sensors.add("ram.load", named(MEMORY, "Utilisée"), Some(status.dwMemoryLoad as f32), "%");
             sensors.add("ram.used", named(MEMORY, "Utilisée (Go)"), Some((status.ullTotalPhys - status.ullAvailPhys) as f32), "B");

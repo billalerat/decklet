@@ -40,6 +40,8 @@
     "allow-get-program-icon",
     "allow-get-sound-choices",
     "allow-get-sensors",
+    "allow-set-processor-access",
+    "allow-open-driver-page",
     "allow-get-elgato-profiles",
     "allow-import-elgato-profile",
     "allow-import-file",

@@ -99,30 +99,82 @@ export function MonitorForm({ settings, set, onError }: Props) {
           </div>
         </div>
       )}
-      {choices && <HwinfoHelp sharing={choices.hwinfo} />}
+      {choices && <ProcessorAccess access={choices.processor} onChanged={() => void api.getSensors().then(setChoices)} onError={onError} />}
+      {choices && <HwinfoHelp sharing={choices.hwinfo} isOpen={choices.processor === 'unsupported' && choices.hwinfo === 'none'} />}
       <p className="text-xs leading-relaxed text-muted">Un appui ouvre le gestionnaire des tâches.</p>
     </>
   );
 }
 
+interface AccessProps {
+  access: SensorChoices['processor'];
+  onChanged: () => void;
+  onError: (message: string) => void;
+}
+
+/** The temperature and the power of the processor, read by Decklet itself. */
+function ProcessorAccess({ access, onChanged, onError }: AccessProps) {
+  const [isBusy, setIsBusy] = useState(false);
+  if (access === 'unsupported') return null;
+  const change = async (enabled: boolean) => {
+    setIsBusy(true);
+    try {
+      await api.setProcessorAccess(enabled);
+    } catch (reason) {
+      onError(errorMessage(reason));
+    } finally {
+      setIsBusy(false);
+      onChanged();
+    }
+  };
+  return (
+    <section aria-label="Température du processeur" className="flex flex-col gap-2 rounded-lg bg-raised px-3 py-2.5 text-xs leading-relaxed">
+      <p className="font-semibold">Température et puissance du processeur</p>
+      {access === 'ready' ? (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-muted">Lues par Decklet, sans autre programme.</p>
+          <button type="button" className="control shrink-0" disabled={isBusy} onClick={() => void change(false)}>Arrêter</button>
+        </div>
+      ) : access === 'noDriver' ? (
+        <>
+          <p className="text-muted">Il faut d’abord installer PawnIO, un pilote libre et signé. Reviens ici ensuite.</p>
+          <button type="button" className="control self-start" onClick={() => void api.openDriverPage().catch((reason: unknown) => onError(errorMessage(reason)))}>
+            Ouvrir la page de PawnIO
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="text-muted">
+            {access === 'old'
+              ? 'Une version plus récente est prête. Windows va demander ton accord.'
+              : 'Decklet peut les lire avec le pilote PawnIO, sans laisser HWiNFO ouvert. Windows va demander ton accord, une seule fois.'}
+          </p>
+          <button type="button" className="control self-start font-semibold" disabled={isBusy} onClick={() => void change(true)}>
+            {isBusy ? 'Un instant…' : access === 'old' ? 'Mettre à jour' : 'Activer'}
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
 const STATES: Record<SensorChoices['hwinfo'], string> = {
-  none: 'HWiNFO ne partage rien',
+  none: 'Ventilateurs, tensions… avec HWiNFO',
   some: 'HWiNFO partage les capteurs cochés',
   all: 'HWiNFO partage tous ses capteurs',
 };
 
-function HwinfoHelp({ sharing }: { sharing: SensorChoices['hwinfo'] }) {
+function HwinfoHelp({ sharing, isOpen }: { sharing: SensorChoices['hwinfo']; isOpen: boolean }) {
   return (
-    <details className="rounded-lg bg-raised px-3 py-2 text-xs leading-relaxed" open={sharing === 'none'}>
+    <details className="rounded-lg bg-raised px-3 py-2 text-xs leading-relaxed" open={isOpen}>
       <summary className="cursor-pointer font-semibold">{STATES[sharing]}</summary>
       <p className="mt-2 text-muted">
-        Il donne la température du processeur et tous les autres capteurs. Deux façons de les partager :
+        Il donne tous les autres capteurs du PC, tant qu’il reste ouvert. Deux façons de les partager :
       </p>
       <ul className="mt-1.5 flex list-disc flex-col gap-1.5 pl-4 text-muted">
         <li>
           <strong className="text-ink">Sans limite :</strong> dans la fenêtre des capteurs, clique sur la roue dentée, onglet « HWiNFO Gadget ».
-          Active-le, puis coche chaque capteur voulu. Pour le tableau de bord, dans le bloc du processeur qui finit par « Enhanced » :
-          « CPU Entier » et « Consommation d’énergie totale » (« CPU Package » et « CPU Package Power » en anglais).
+          Active-le, puis coche chaque capteur voulu.
         </li>
         <li>
           <strong className="text-ink">Tout d’un coup :</strong> dans les réglages, coche le partage de la mémoire (« Shared Memory Support »). La version gratuite l’arrête après 12 heures.
